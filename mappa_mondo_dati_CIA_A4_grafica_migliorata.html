@@ -1,0 +1,3081 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <title>Atlante CIA delle Nazioni</title>
+
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://r.jina.ai">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+       >
+
+  <style>
+    :root {
+      --bg: #071019;
+      --panel: #0e1b27;
+      --panel-2: #132433;
+      --text: #edf5fb;
+      --muted: #a8bac8;
+      --border: #294052;
+      --accent: #f0c75e;
+      --accent-2: #7ec8ff;
+      --danger: #ff8e8e;
+      --success: #8ce1af;
+      --map-ocean: #0b3855;
+      --shadow: 0 16px 42px rgba(0,0,0,.28);
+    }
+
+    body.light {
+      --bg: #edf3f7;
+      --panel: #ffffff;
+      --panel-2: #f3f7fa;
+      --text: #12202b;
+      --muted: #506473;
+      --border: #cad7e0;
+      --accent: #9b6800;
+      --accent-2: #0067a8;
+      --danger: #9f2222;
+      --success: #126b38;
+      --map-ocean: #a9d8ec;
+      --shadow: 0 16px 42px rgba(25,48,68,.13);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background:
+        radial-gradient(circle at 10% 0%, rgba(31,98,139,.22), transparent 30rem),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+
+    button, input { font: inherit; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(15px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .seal {
+      width: 42px; height: 42px; border-radius: 50%;
+      display: grid; place-items: center;
+      color: #071019;
+      background: var(--accent);
+      font-weight: 900;
+      letter-spacing: -.04em;
+      flex: 0 0 auto;
+    }
+    .brand h1 { margin: 0; font-size: clamp(1.05rem, 2vw, 1.45rem); }
+    .brand small { display: block; color: var(--muted); font-weight: 500; }
+
+    .theme-btn, .action, .tab, .clear-btn {
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: var(--panel-2);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform .15s ease, border-color .15s ease, background .15s ease;
+    }
+    .theme-btn:hover, .action:hover, .tab:hover, .clear-btn:hover {
+      transform: translateY(-1px);
+      border-color: var(--accent-2);
+    }
+    .theme-btn { padding: 9px 12px; white-space: nowrap; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(330px, 42%) minmax(0, 58%);
+      min-height: calc(100vh - 68px);
+    }
+
+    .left {
+      padding: 18px;
+      border-right: 1px solid var(--border);
+      min-width: 0;
+    }
+
+    .right {
+      padding: 18px;
+      min-width: 0;
+    }
+
+    .search-card, .info-card, .content-card {
+      background: color-mix(in srgb, var(--panel) 96%, transparent);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      border-radius: 16px;
+    }
+
+    .search-card { padding: 14px; margin-bottom: 14px; }
+    .search-row { display: flex; gap: 9px; }
+    .search-wrap { position: relative; flex: 1; }
+    #countryInput {
+      width: 100%;
+      padding: 13px 42px 13px 14px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      outline: none;
+    }
+    #countryInput:focus { border-color: var(--accent-2); box-shadow: 0 0 0 3px rgba(93,184,242,.14); }
+    .clear-btn {
+      position: absolute;
+      right: 7px; top: 7px;
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      display: grid; place-items: center;
+    }
+    .action {
+      padding: 0 15px;
+      background: var(--accent);
+      color: #121b22;
+      border-color: transparent;
+      font-weight: 800;
+    }
+
+    #suggestions {
+      margin-top: 8px;
+      max-height: 220px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: none;
+      background: var(--panel);
+    }
+    .suggestion {
+      padding: 9px 11px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+    }
+    .suggestion:last-child { border-bottom: 0; }
+    .suggestion:hover, .suggestion.active { background: var(--panel-2); }
+    .suggestion strong { display: block; }
+    .suggestion small { color: var(--muted); }
+
+    #map {
+      height: calc(100vh - 205px);
+      min-height: 420px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: var(--map-ocean);
+      box-shadow: var(--shadow);
+    }
+
+    .leaflet-container {
+      font-family: inherit;
+      background: var(--map-ocean);
+    }
+    .leaflet-control-attribution { font-size: 10px; }
+    .leaflet-tooltip {
+      border: 1px solid rgba(255,255,255,.85);
+      border-radius: 7px;
+      background: rgba(7,16,25,.93);
+      color: #fff;
+      box-shadow: 0 5px 16px rgba(0,0,0,.25);
+      font-weight: 750;
+    }
+    body.light .leaflet-tooltip {
+      border-color: rgba(24,54,72,.5);
+      background: rgba(255,255,255,.96);
+      color: #152735;
+    }
+
+    .placeholder {
+      min-height: 70vh;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      color: var(--muted);
+      padding: 32px;
+    }
+    .placeholder .globe { font-size: 4rem; margin-bottom: 10px; }
+
+    .country-head {
+      padding: 18px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .country-title { min-width: 0; }
+    .country-title h2 { margin: 0; font-size: clamp(1.45rem, 3vw, 2.15rem); }
+    .country-title p { margin: 4px 0 0; color: var(--muted); }
+    .iso-badge {
+      flex: 0 0 auto;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-weight: 900;
+      letter-spacing: .08em;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 14px 0;
+    }
+    .tab {
+      padding: 12px 8px;
+      text-align: center;
+      font-weight: 800;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #101a20;
+      border-color: transparent;
+    }
+
+    .content-card { min-height: 55vh; overflow: hidden; }
+    .content-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+    .source-note { color: var(--muted); font-size: .9rem; }
+    .source-link {
+      color: var(--accent-2);
+      text-decoration: none;
+      font-weight: 750;
+    }
+    .source-link:hover { text-decoration: underline; }
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+      justify-content: flex-end;
+    }
+    .export-btn {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 750;
+    }
+    .export-btn:hover {
+      border-color: var(--accent-2);
+      transform: translateY(-1px);
+    }
+    .export-btn:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    #content {
+      padding: 18px;
+      max-height: calc(100vh - 265px);
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    #content h1 { font-size: 1.8rem; }
+    #content h2 {
+      margin-top: 1.8rem;
+      padding-bottom: .35rem;
+      border-bottom: 1px solid var(--border);
+      color: var(--accent);
+    }
+    #content h3, #content h4 { color: var(--accent-2); }
+    #content p, #content li { max-width: 88ch; }
+    #content a { color: var(--accent-2); }
+    #content img {
+      max-width: min(100%, 900px);
+      height: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: block;
+      margin: 12px 0;
+      background: #fff;
+    }
+    #content pre {
+      white-space: pre-wrap;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 13px;
+      border-radius: 10px;
+    }
+    #content table {
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 540px;
+    }
+    #content th, #content td {
+      border: 1px solid var(--border);
+      padding: 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    #content .table-wrap { overflow-x: auto; }
+    #content blockquote {
+      border-left: 4px solid var(--accent);
+      margin-left: 0;
+      padding-left: 13px;
+      color: var(--muted);
+    }
+
+    .factbook-tree details {
+      margin: 10px 0;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--panel-2) 82%, transparent);
+      overflow: hidden;
+    }
+    .factbook-tree summary {
+      cursor: pointer;
+      padding: 10px 12px;
+      font-weight: 850;
+      color: var(--accent);
+      background: color-mix(in srgb, var(--panel-2) 96%, transparent);
+    }
+    .factbook-tree .factbook-body { padding: 10px 12px; }
+    .factbook-field {
+      display: grid;
+      grid-template-columns: minmax(150px, 32%) minmax(0, 1fr);
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+    .factbook-field:last-child { border-bottom: 0; }
+    .factbook-key { font-weight: 800; color: var(--accent-2); }
+    .factbook-value { min-width: 0; }
+    .factbook-value ul { margin: .25rem 0 .25rem 1.2rem; padding: 0; }
+    @media (max-width: 620px) {
+      .factbook-field { grid-template-columns: 1fr; gap: 4px; }
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 20px;
+      color: var(--muted);
+    }
+    .spinner {
+      width: 22px; height: 22px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error {
+      margin: 16px;
+      padding: 14px;
+      border: 1px solid color-mix(in srgb, var(--danger) 50%, var(--border));
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--danger) 9%, var(--panel));
+      color: var(--danger);
+    }
+    .notice {
+      margin: 0 0 14px;
+      padding: 11px 13px;
+      border-left: 4px solid var(--accent);
+      background: var(--panel-2);
+      border-radius: 8px;
+      color: var(--muted);
+    }
+    .translation-note {
+      margin: 0 0 14px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--success) 8%, var(--panel));
+      color: var(--muted);
+      font-size: .9rem;
+    }
+    .translation-note strong { color: var(--success); }
+
+    footer {
+      padding: 16px 18px 24px;
+      color: var(--muted);
+      font-size: .86rem;
+      border-top: 1px solid var(--border);
+    }
+
+    #printArea { display: none; }
+
+    @media print {
+      @page { size: A4; margin: 14mm; }
+      body {
+        background: #fff !important;
+        color: #111 !important;
+        font-family: Arial, Helvetica, sans-serif !important;
+      }
+      .topbar, .layout, footer { display: none !important; }
+      #printArea {
+        display: block !important;
+        color: #111 !important;
+        background: #fff !important;
+        font-size: 10.5pt;
+        line-height: 1.4;
+      }
+      #printArea h1 {
+        margin: 0 0 4mm;
+        font-size: 21pt;
+        color: #111 !important;
+      }
+      #printArea .export-subtitle {
+        margin: 0 0 3mm;
+        font-size: 13pt;
+        font-weight: 700;
+      }
+      #printArea .export-source {
+        margin: 0 0 7mm;
+        padding-bottom: 3mm;
+        border-bottom: 1px solid #777;
+        font-size: 8.5pt;
+        color: #444 !important;
+        overflow-wrap: anywhere;
+      }
+      #printArea .translation-note,
+      #printArea .notice {
+        border: 1px solid #999 !important;
+        background: #f5f5f5 !important;
+        color: #222 !important;
+      }
+      #printArea details { display: block !important; }
+      #printArea details > summary {
+        display: block;
+        margin: 5mm 0 2mm;
+        padding: 2mm 0;
+        border-bottom: 1px solid #999;
+        font-size: 14pt;
+        font-weight: 700;
+        color: #111 !important;
+      }
+      #printArea details > summary::-webkit-details-marker { display: none; }
+      #printArea .factbook-field {
+        break-inside: avoid;
+        border-bottom: 1px solid #ddd;
+      }
+      #printArea h2, #printArea h3, #printArea h4 {
+        color: #111 !important;
+        break-after: avoid;
+      }
+      #printArea table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 9pt;
+      }
+      #printArea th, #printArea td {
+        border: 1px solid #999;
+        padding: 2mm;
+        vertical-align: top;
+      }
+      #printArea img {
+        max-width: 100% !important;
+        height: auto !important;
+        break-inside: avoid;
+      }
+      #printArea a { color: #111 !important; text-decoration: none !important; }
+    }
+
+    @media (max-width: 920px) {
+      .layout { grid-template-columns: 1fr; }
+      .left { border-right: 0; border-bottom: 1px solid var(--border); }
+      #map { height: 48vh; min-height: 340px; }
+      #content { max-height: none; }
+      .right { padding-top: 12px; }
+      .placeholder { min-height: 42vh; }
+    }
+
+    @media (max-width: 560px) {
+      .topbar { padding: 10px 12px; }
+      .brand small { display: none; }
+      .left, .right { padding: 12px; }
+      .search-row { flex-wrap: wrap; }
+      .action { height: 46px; flex: 1 0 100%; }
+      .tabs { grid-template-columns: 1fr; }
+      .country-head { align-items: flex-start; }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="seal">CIA</div>
+      <div>
+        <h1>Atlante CIA delle Nazioni</h1>
+        <small>World Factbook 2025 · World Leaders · CIA Maps</small>
+      </div>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="Cambia tema">☀️ Tema</button>
+  </header>
+
+  <main class="layout">
+    <section class="left">
+      <div class="search-card">
+        <div class="search-row">
+          <div class="search-wrap">
+            <input id="countryInput" type="search" autocomplete="off"
+                   placeholder="Scrivi un Paese, per esempio Italia…"
+                   aria-label="Cerca un Paese">
+            <button id="clearBtn" class="clear-btn" type="button" title="Cancella">×</button>
+          </div>
+          <button id="searchBtn" class="action" type="button">Cerca</button>
+        </div>
+        <div id="suggestions" role="listbox"></div>
+      </div>
+      <div id="map" aria-label="Mappa del mondo interattiva"></div>
+    </section>
+
+    <section class="right">
+      <div id="emptyState" class="info-card placeholder">
+        <div>
+          <div class="globe">🌍</div>
+          <h2>Scegli una nazione</h2>
+          <p>Scrivi il nome del Paese oppure selezionalo direttamente sulla mappa.</p>
+        </div>
+      </div>
+
+      <div id="countryPanel" hidden>
+        <div class="info-card country-head">
+          <div class="country-title">
+            <h2 id="countryName">—</h2>
+            <p id="countrySub">—</p>
+          </div>
+          <div id="isoBadge" class="iso-badge">—</div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Servizi CIA">
+          <button class="tab active" data-tab="factbook" type="button">World Factbook 2025</button>
+          <button class="tab" data-tab="leaders" type="button">World Leaders</button>
+          <button class="tab" data-tab="maps" type="button">CIA Maps</button>
+        </div>
+
+        <article class="content-card">
+          <div class="content-toolbar">
+            <span id="sourceNote" class="source-note">Fonte: CIA</span>
+            <div class="toolbar-actions">
+              <a id="sourceLink" class="source-link" href="#" target="_blank" rel="noopener noreferrer">
+                Fonte ufficiale ↗
+              </a>
+              <button id="pdfBtn" class="export-btn" type="button"
+                      title="Apre la stampa per salvare in PDF">
+                📄 Salva PDF
+              </button>
+              <button id="wordBtn" class="export-btn" type="button"
+                      title="Scarica il risultato in formato Word">
+                📝 Salva Word
+              </button>
+            </div>
+          </div>
+          <div id="content"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Questa pagina non è affiliata alla CIA. Il World Factbook è un archivio storico cessato nel 2026:
+    i dati visualizzati fanno riferimento all’edizione 2025. World Leaders è un servizio separato e
+    le mappe possono avere anni di pubblicazione differenti. I testi importati vengono tradotti automaticamente in italiano con un glossario terminologico e ripuliti dai marcatori tecnici. I pulsanti PDF e Word esportano la sezione visualizzata con impaginazione A4 e stile editoriale. È necessaria una connessione Internet.
+  </footer>
+
+  <section id="printArea" aria-hidden="true"></section>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+          crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
+
+  <script>
+  (() => {
+    "use strict";
+
+    const GEOJSON_URL =
+      "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_110m_admin_0_countries.geojson";
+
+    const CIA = {
+      factbookBase: "https://www.cia.gov/the-world-factbook/about/archives/2025/countries/",
+      leadersBase: "https://www.cia.gov/resources/world-leaders/foreign-governments/",
+      mapsBase: "https://www.cia.gov/resources/map/"
+    };
+
+    const FACTBOOK_GEC = {"AD": "an", "AE": "ae", "AF": "af", "AG": "ac", "AL": "al", "AM": "am", "AO": "ao", "AR": "ar", "AT": "au", "AU": "as", "AZ": "aj", "BA": "bk", "BB": "bb", "BD": "bg", "BE": "be", "BF": "uv", "BG": "bu", "BH": "ba", "BI": "by", "BJ": "bn", "BN": "bx", "BO": "bl", "BR": "br", "BS": "bf", "BT": "bt", "BW": "bc", "BY": "bo", "BZ": "bh", "CA": "ca", "CD": "cg", "CF": "ct", "CG": "cf", "CH": "sz", "CI": "iv", "CL": "ci", "CM": "cm", "CN": "ch", "CO": "co", "CR": "cs", "CU": "cu", "CV": "cv", "CY": "cy", "CZ": "ez", "DE": "gm", "DJ": "dj", "DK": "da", "DM": "do", "DO": "dr", "DZ": "ag", "EC": "ec", "EE": "en", "EG": "eg", "ER": "er", "ES": "sp", "ET": "et", "FI": "fi", "FJ": "fj", "FM": "fm", "FR": "fr", "GA": "gb", "GB": "uk", "GD": "gj", "GE": "gg", "GH": "gh", "GM": "ga", "GN": "gv", "GQ": "ek", "GR": "gr", "GT": "gt", "GW": "pu", "GY": "gy", "HN": "ho", "HR": "hr", "HT": "ha", "HU": "hu", "ID": "id", "IE": "ei", "IL": "is", "IN": "in", "IQ": "iz", "IR": "ir", "IS": "ic", "IT": "it", "JM": "jm", "JO": "jo", "JP": "ja", "KE": "ke", "KG": "kg", "KH": "cb", "KI": "kr", "KM": "cn", "KN": "sc", "KP": "kn", "KR": "ks", "KW": "ku", "KZ": "kz", "LA": "la", "LB": "le", "LC": "st", "LI": "ls", "LK": "ce", "LR": "li", "LS": "lt", "LT": "lh", "LU": "lu", "LV": "lg", "LY": "ly", "MA": "mo", "MC": "mn", "MD": "md", "ME": "mj", "MG": "ma", "MH": "rm", "MK": "mk", "ML": "ml", "MM": "bm", "MN": "mg", "MR": "mr", "MT": "mt", "MU": "mp", "MV": "mv", "MW": "mi", "MX": "mx", "MY": "my", "MZ": "mz", "NA": "wa", "NE": "ng", "NG": "ni", "NI": "nu", "NL": "nl", "NO": "no", "NP": "np", "NR": "nr", "NZ": "nz", "OM": "mu", "PA": "pm", "PE": "pe", "PG": "pp", "PH": "rp", "PK": "pk", "PL": "pl", "PT": "po", "PW": "ps", "PY": "pa", "QA": "qa", "RO": "ro", "RS": "ri", "RU": "rs", "RW": "rw", "SA": "sa", "SB": "bp", "SC": "se", "SD": "su", "SE": "sw", "SG": "sn", "SI": "si", "SK": "lo", "SL": "sl", "SM": "sm", "SN": "sg", "SO": "so", "SR": "ns", "SS": "od", "ST": "tp", "SV": "es", "SY": "sy", "SZ": "wz", "TD": "cd", "TG": "to", "TH": "th", "TJ": "ti", "TL": "tt", "TM": "tx", "TN": "ts", "TO": "tn", "TR": "tu", "TT": "td", "TV": "tv", "TZ": "tz", "UA": "up", "UG": "ug", "US": "us", "UY": "uy", "UZ": "uz", "VA": "vt", "VC": "vc", "VE": "ve", "VN": "vm", "VU": "nh", "WS": "ws", "XK": "kv", "YE": "ym", "ZA": "sf", "ZM": "za", "ZW": "zi"};
+    const FACTBOOK_REGIONS = [
+      "africa", "antarctica", "australia-oceania", "central-america-n-caribbean",
+      "central-asia", "east-n-southeast-asia", "europe", "middle-east",
+      "north-america", "south-america", "south-asia"
+    ];
+    const FACTBOOK_REPO = "https://github.com/factbook/factbook.json";
+
+    const state = {
+      map: null,
+      baseLayer: null,
+      geoLayer: null,
+      selectedLayer: null,
+      countries: [],
+      country: null,
+      tab: "factbook",
+      cache: new Map(),
+      translationCache: new Map(),
+      featureBounds: new Map()
+    };
+
+    const els = {
+      input: document.getElementById("countryInput"),
+      suggestions: document.getElementById("suggestions"),
+      searchBtn: document.getElementById("searchBtn"),
+      clearBtn: document.getElementById("clearBtn"),
+      empty: document.getElementById("emptyState"),
+      panel: document.getElementById("countryPanel"),
+      name: document.getElementById("countryName"),
+      sub: document.getElementById("countrySub"),
+      iso: document.getElementById("isoBadge"),
+      content: document.getElementById("content"),
+      sourceNote: document.getElementById("sourceNote"),
+      sourceLink: document.getElementById("sourceLink"),
+      pdfBtn: document.getElementById("pdfBtn"),
+      wordBtn: document.getElementById("wordBtn"),
+      printArea: document.getElementById("printArea"),
+      themeBtn: document.getElementById("themeBtn")
+    };
+
+    const normalize = (value) => String(value ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/['’]/g, "")
+      .replace(/[^a-zA-Z0-9]+/g, " ")
+      .trim()
+      .toLowerCase();
+
+    const slugify = (value) => normalize(value).replace(/\s+/g, "-");
+
+    // Eccezioni note nei nomi usati dai tre siti CIA.
+    const slugOverrides = {
+      "BS": { all: "bahamas-the", maps: "the-bahamas" },
+      "GM": { all: "gambia-the", maps: "the-gambia" },
+      "CD": { factbook: "congo-democratic-republic-of-the", leaders: "congo-democratic-republic-of-the", maps: "democratic-republic-of-the-congo" },
+      "CG": { factbook: "congo-republic-of-the", leaders: "congo-republic-of-the", maps: "republic-of-the-congo" },
+      "CI": { all: "cote-divoire" },
+      "CZ": { all: "czechia" },
+      "CV": { all: "cabo-verde" },
+      "MM": { all: "burma" },
+      "KP": { all: "korea-north" },
+      "KR": { all: "korea-south" },
+      "MK": { all: "north-macedonia" },
+      "TL": { all: "timor-leste" },
+      "TR": { factbook: "turkey-turkiye", leaders: "turkey-turkiye", maps: "turkey" },
+      "VA": { factbook: "holy-see-vatican-city", leaders: "holy-see-vatican-city", maps: "vatican-city" },
+      "GB": { all: "united-kingdom" },
+      "US": { all: "united-states" },
+      "AE": { all: "united-arab-emirates" },
+      "CF": { all: "central-african-republic" },
+      "DO": { all: "dominican-republic" },
+      "GQ": { all: "equatorial-guinea" },
+      "GW": { all: "guinea-bissau" },
+      "KN": { all: "saint-kitts-and-nevis" },
+      "LC": { all: "saint-lucia" },
+      "VC": { all: "saint-vincent-and-the-grenadines" },
+      "ST": { all: "sao-tome-and-principe" },
+      "SA": { all: "saudi-arabia" },
+      "SB": { all: "solomon-islands" },
+      "ZA": { all: "south-africa" },
+      "SS": { all: "south-sudan" },
+      "LK": { all: "sri-lanka" },
+      "TT": { all: "trinidad-and-tobago" },
+      "NZ": { all: "new-zealand" },
+      "PG": { all: "papua-new-guinea" },
+      "XK": { all: "kosovo" },
+      "TW": { all: "taiwan" }
+    };
+
+    const extraAliases = {
+      "US": ["usa", "stati uniti d america", "america"],
+      "GB": ["gran bretagna", "regno unito", "inghilterra"],
+      "CI": ["costa d avorio"],
+      "CZ": ["repubblica ceca"],
+      "CD": ["congo kinshasa", "repubblica democratica del congo"],
+      "CG": ["congo brazzaville", "repubblica del congo"],
+      "KR": ["corea del sud"],
+      "KP": ["corea del nord"],
+      "VA": ["vaticano", "santa sede"],
+      "MM": ["myanmar", "birmania"],
+      "TR": ["turchia", "turkiye"],
+      "CV": ["capo verde"],
+      "MK": ["macedonia del nord"],
+      "TL": ["timor est"],
+      "NL": ["olanda", "paesi bassi"],
+      "RU": ["federazione russa"],
+      "BO": ["stato plurinazionale di bolivia"],
+      "TZ": ["tanzania"],
+      "LA": ["laos"],
+      "SY": ["siria"],
+      "IR": ["iran"],
+      "VN": ["vietnam"]
+    };
+
+    const serviceSlug = (country, service) => {
+      const over = slugOverrides[country.iso2] || {};
+      return over[service] || over.all || slugify(country.en);
+    };
+
+    const serviceUrl = (country, service) => {
+      const slug = serviceSlug(country, service);
+      if (service === "factbook") return CIA.factbookBase + slug + "/";
+      if (service === "leaders") return CIA.leadersBase + slug;
+      return CIA.mapsBase + slug + "/";
+    };
+
+    const readerUrl = (url) => "https://r.jina.ai/" + url;
+
+    const MAP_COLORS_DARK = [
+      "#256c8f", "#2c7d68", "#7163a2", "#9a6a30",
+      "#8a4f68", "#4d789e", "#5e8d48", "#8a6545"
+    ];
+    const MAP_COLORS_LIGHT = [
+      "#79b9d5", "#82c7ad", "#afa1d5", "#dfbd79",
+      "#d9a1b3", "#91b8dc", "#a9ca83", "#c9aa83"
+    ];
+
+    function featureIso(feature) {
+      const p = feature?.properties || {};
+      const iso = (p.ISO_A2 && p.ISO_A2 !== "-99") ? p.ISO_A2 : p.ISO_A2_EH;
+      return String(iso || p.ADMIN || p.NAME || "XX");
+    }
+
+    function stableColor(code, palette) {
+      let hash = 0;
+      for (const char of String(code)) {
+        hash = ((hash << 5) - hash + char.charCodeAt(0)) | 0;
+      }
+      return palette[Math.abs(hash) % palette.length];
+    }
+
+    const mapStyle = feature => {
+      const light = document.body.classList.contains("light");
+      const palette = light ? MAP_COLORS_LIGHT : MAP_COLORS_DARK;
+      return {
+        color: light ? "#314d5d" : "#d4e7ef",
+        opacity: .98,
+        weight: light ? 1.15 : .95,
+        fillColor: stableColor(featureIso(feature), palette),
+        fillOpacity: light ? .54 : .62
+      };
+    };
+
+    const selectedStyle = () => ({
+      color: "#fff3b2",
+      opacity: 1,
+      weight: 3.2,
+      fillColor: "#e5a526",
+      fillOpacity: 0.92
+    });
+
+    function initTheme() {
+      const saved = localStorage.getItem("cia-atlas-theme");
+      if (saved === "light") document.body.classList.add("light");
+      updateThemeButton();
+    }
+
+    function updateThemeButton() {
+      els.themeBtn.textContent = document.body.classList.contains("light")
+        ? "🌙 Tema"
+        : "☀️ Tema";
+    }
+
+    function toggleTheme() {
+      document.body.classList.toggle("light");
+      localStorage.setItem(
+        "cia-atlas-theme",
+        document.body.classList.contains("light") ? "light" : "dark"
+      );
+      updateThemeButton();
+      if (state.baseLayer) {
+        state.baseLayer.setOpacity(
+          document.body.classList.contains("light") ? .88 : .62
+        );
+      }
+      if (state.geoLayer) {
+        state.geoLayer.setStyle(mapStyle);
+        if (state.selectedLayer) state.selectedLayer.setStyle(selectedStyle());
+      }
+    }
+
+    function initMap() {
+      state.map = L.map("map", {
+        worldCopyJump: true,
+        minZoom: 1.4,
+        maxZoom: 7,
+        zoomControl: true
+      }).setView([20, 5], 1.65);
+
+      state.baseLayer = L.tileLayer(
+        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        {
+          maxZoom: 19,
+          opacity: document.body.classList.contains("light") ? .88 : .62,
+          attribution: "&copy; OpenStreetMap contributors"
+        }
+      ).addTo(state.map);
+
+      L.control.scale({ imperial: false, position: "bottomleft" }).addTo(state.map);
+      loadWorld();
+    }
+
+    async function loadWorld() {
+      try {
+        const response = await fetch(GEOJSON_URL);
+        if (!response.ok) throw new Error("Mappa mondiale non disponibile");
+        const data = await response.json();
+
+        const displayNames = "DisplayNames" in Intl
+          ? new Intl.DisplayNames(["it"], { type: "region" })
+          : null;
+
+        const seen = new Set();
+
+        state.geoLayer = L.geoJSON(data, {
+          style: mapStyle,
+          onEachFeature(feature, layer) {
+            const p = feature.properties || {};
+            let iso2 = (p.ISO_A2 && p.ISO_A2 !== "-99") ? p.ISO_A2 : p.ISO_A2_EH;
+            iso2 = String(iso2 || "").toUpperCase();
+
+            const en = p.ADMIN || p.NAME_EN || p.NAME || p.SOVEREIGNT || "Paese";
+            const it = p.NAME_IT || (displayNames && /^[A-Z]{2}$/.test(iso2)
+              ? displayNames.of(iso2)
+              : en) || en;
+
+            const key = iso2 || normalize(en);
+            const country = {
+              key,
+              iso2,
+              en,
+              it,
+              aliases: [
+                it, en, p.NAME, p.NAME_LONG, p.FORMAL_EN, p.BRK_NAME,
+                ...(extraAliases[iso2] || [])
+              ].filter(Boolean)
+            };
+
+            layer.countryData = country;
+            state.featureBounds.set(key, layer.getBounds());
+
+            if (!seen.has(key) && iso2 && iso2 !== "-99") {
+              state.countries.push(country);
+              seen.add(key);
+            }
+
+            layer.bindTooltip(it, { sticky: true });
+            layer.on({
+              click: () => selectCountry(country, layer),
+              mouseover: e => {
+                if (e.target !== state.selectedLayer) {
+                  e.target.setStyle({
+                    color: "#fff3b2",
+                    weight: 2.25,
+                    fillOpacity: .82
+                  });
+                  e.target.bringToFront();
+                }
+              },
+              mouseout: e => {
+                if (e.target !== state.selectedLayer) {
+                  state.geoLayer.resetStyle(e.target);
+                }
+              }
+            });
+          }
+        }).addTo(state.map);
+
+        state.countries.sort((a, b) => a.it.localeCompare(b.it, "it"));
+      } catch (error) {
+        document.getElementById("map").innerHTML =
+          '<div class="error">Non è stato possibile caricare la cartografia. La ricerca testuale continuerà a funzionare dopo un nuovo tentativo di apertura della pagina.</div>';
+      }
+    }
+
+    function scoreCountry(country, query) {
+      const q = normalize(query);
+      if (!q) return 0;
+
+      let best = 0;
+      for (const alias of country.aliases) {
+        const a = normalize(alias);
+        if (a === q) best = Math.max(best, 100);
+        else if (a.startsWith(q)) best = Math.max(best, 80 - (a.length - q.length) * .1);
+        else if (a.includes(q)) best = Math.max(best, 55 - a.indexOf(q));
+        else {
+          const words = q.split(" ");
+          const hits = words.filter(w => a.includes(w)).length;
+          if (hits) best = Math.max(best, 20 + hits * 8);
+        }
+      }
+      return best;
+    }
+
+    function findMatches(query, limit = 8) {
+      return state.countries
+        .map(c => ({ c, score: scoreCountry(c, query) }))
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score || a.c.it.localeCompare(b.c.it, "it"))
+        .slice(0, limit)
+        .map(x => x.c);
+    }
+
+    function showSuggestions() {
+      const q = els.input.value.trim();
+      if (!q || !state.countries.length) {
+        els.suggestions.style.display = "none";
+        els.suggestions.innerHTML = "";
+        return;
+      }
+
+      const matches = findMatches(q);
+      if (!matches.length) {
+        els.suggestions.innerHTML = '<div class="suggestion"><small>Nessun Paese trovato</small></div>';
+      } else {
+        els.suggestions.innerHTML = matches.map((c, i) => `
+          <div class="suggestion ${i === 0 ? "active" : ""}" data-key="${escapeHtml(c.key)}" role="option">
+            <strong>${escapeHtml(c.it)}</strong>
+            <small>${escapeHtml(c.en)} · ${escapeHtml(c.iso2)}</small>
+          </div>
+        `).join("");
+
+        els.suggestions.querySelectorAll("[data-key]").forEach(node => {
+          node.addEventListener("click", () => {
+            const country = state.countries.find(c => c.key === node.dataset.key);
+            if (country) selectCountry(country);
+          });
+        });
+      }
+      els.suggestions.style.display = "block";
+    }
+
+    function runSearch() {
+      const matches = findMatches(els.input.value, 1);
+      if (matches.length) selectCountry(matches[0]);
+      else {
+        els.suggestions.innerHTML = '<div class="suggestion"><small>Nessun Paese riconosciuto.</small></div>';
+        els.suggestions.style.display = "block";
+      }
+    }
+
+    function findLayerForCountry(country) {
+      let found = null;
+      if (!state.geoLayer) return null;
+      state.geoLayer.eachLayer(layer => {
+        if (layer.countryData && layer.countryData.key === country.key) found = layer;
+      });
+      return found;
+    }
+
+    function selectCountry(country, layer = null) {
+      state.country = country;
+      state.tab = "factbook";
+
+      els.input.value = country.it;
+      els.suggestions.style.display = "none";
+      els.empty.hidden = true;
+      els.panel.hidden = false;
+      els.name.textContent = country.it;
+      els.sub.textContent = country.en;
+      els.iso.textContent = country.iso2 || "—";
+
+      document.querySelectorAll(".tab").forEach(tab => {
+        tab.classList.toggle("active", tab.dataset.tab === "factbook");
+      });
+
+      if (state.selectedLayer && state.geoLayer) {
+        state.geoLayer.resetStyle(state.selectedLayer);
+      }
+      state.selectedLayer = layer || findLayerForCountry(country);
+      if (state.selectedLayer) {
+        state.selectedLayer.setStyle(selectedStyle());
+        state.selectedLayer.bringToFront();
+        const bounds = state.selectedLayer.getBounds();
+        state.map.fitBounds(bounds, { padding: [24, 24], maxZoom: 5 });
+      }
+
+      loadService("factbook");
+    }
+
+    async function loadService(service) {
+      if (!state.country) return;
+      state.tab = service;
+
+      document.querySelectorAll(".tab").forEach(tab => {
+        tab.classList.toggle("active", tab.dataset.tab === service);
+      });
+
+      const url = serviceUrl(state.country, service);
+      els.sourceLink.href = url;
+
+      const labels = {
+        factbook: "Archivio CIA World Factbook, edizione 2025",
+        leaders: "CIA World Leaders, elenco dei responsabili di governo",
+        maps: "CIA Maps, carte disponibili per il Paese"
+      };
+      els.sourceNote.textContent = labels[service];
+
+      const cacheKey = service + "|" + url;
+      if (state.cache.has(cacheKey)) {
+        const cached = state.cache.get(cacheKey);
+        if (service === "factbook" && cached && typeof cached === "object" && cached.data) {
+          renderFactbookJson(cached.data, cached.datasetUrl);
+        } else {
+          renderContent(cached, service, url);
+        }
+        return;
+      }
+
+      els.content.innerHTML = '<div class="status"><div class="spinner"></div><div>Caricamento dei dati CIA…</div></div>';
+
+      try {
+        const response = await fetch(readerUrl(url), {
+          headers: { "Accept": "text/plain" }
+        });
+        if (!response.ok) throw new Error("Risposta HTTP " + response.status);
+
+        let markdown = await response.text();
+        if (!markdown || markdown.length < 80) throw new Error("Contenuto vuoto");
+
+        const isFarewellRedirect =
+          service === "factbook" &&
+          /Bid a Fond Farewell|Factbook has sunset|World Factbook is gone/i.test(markdown);
+
+        if (isFarewellRedirect) throw new Error("Archivio CIA reindirizzato alla pagina di chiusura");
+
+        markdown = cleanMarkdown(markdown, service);
+        state.cache.set(cacheKey, markdown);
+        renderContent(markdown, service, url);
+      } catch (error) {
+        if (service === "factbook") {
+          try {
+            const fallback = await loadFactbookFallback(state.country);
+            state.cache.set(cacheKey, fallback);
+            renderFactbookJson(fallback.data, fallback.datasetUrl);
+            return;
+          } catch (fallbackError) {
+            els.content.innerHTML = `
+              <div class="error">
+                <strong>Non è stato possibile recuperare la scheda del World Factbook.</strong><br>
+                La pagina ufficiale CIA è stata chiusa e anche l’archivio strutturato di riserva non è raggiungibile.
+                Puoi comunque aprire la fonte CIA con il collegamento in alto.
+              </div>`;
+            return;
+          }
+        }
+
+        const explanation =
+          "La CIA potrebbe non avere una scheda con questo esatto nome, oppure il servizio di lettura è temporaneamente indisponibile.";
+
+        els.content.innerHTML = `
+          <div class="error">
+            <strong>Non è stato possibile importare automaticamente la scheda.</strong><br>
+            ${escapeHtml(explanation)}<br><br>
+            Puoi comunque aprire la fonte CIA con il collegamento in alto.
+          </div>`;
+      }
+    }
+
+    function cleanMarkdown(markdown, service) {
+      let text = markdown
+        .replace(/^Title:.*$/gmi, "")
+        .replace(/^URL Source:.*$/gmi, "")
+        .replace(/^Published Time:.*$/gmi, "")
+        .replace(/^Markdown Content:\s*/gmi, "")
+        .trim();
+
+      const countryName = state.country ? state.country.en : "";
+
+      // Tenta di eliminare intestazione e piè di pagina generici del sito CIA.
+      const h1Candidates = [
+        "# " + countryName,
+        "# " + (state.country ? state.country.it : "")
+      ];
+
+      let start = -1;
+      for (const candidate of h1Candidates) {
+        const pos = normalize(text).indexOf(normalize(candidate));
+        if (pos >= 0) {
+          const rawPos = text.toLowerCase().indexOf(candidate.toLowerCase());
+          if (rawPos >= 0) start = rawPos;
+          break;
+        }
+      }
+
+      if (start < 0) {
+        const generic = text.search(/\n#\s+[^\n]+/);
+        if (generic >= 0) start = generic + 1;
+      }
+      if (start > 0) text = text.slice(start);
+
+      const endMarkers = service === "factbook"
+        ? ["### Explore More", "## Explore More", "Agency\n", "Contact CIA"]
+        : ["## Explore Foreign Governments", "## Explore CIA Maps", "\nAgency\n", "Contact CIA"];
+
+      let end = text.length;
+      for (const marker of endMarkers) {
+        const pos = text.indexOf(marker);
+        if (pos > 150) end = Math.min(end, pos);
+      }
+      text = text.slice(0, end).trim();
+
+      // Ripulisce i residui tipici prodotti dal lettore delle pagine:
+      // etichette "Image 0", righe di navigazione, separatori e marcatori isolati.
+      text = text
+        .replace(/!\[Image\s+\d+:\s*([^\]]*)\]\(([^)]+)\)/gi, "![$1]($2)")
+        .replace(/\[Image\s+\d+:\s*([^\]]*)\]/gi, "$1")
+        .replace(/^\s*(?:\*\s*)?\[(?:Skip to content|Search|Main navigation|Menu)\]\([^)]+\)\s*$/gmi, "")
+        .replace(/^\s*(?:#{1,6}\s*)?(?:Search CIA\.gov|Main Menu|Contact CIA|Careers|News & Stories|About CIA|Resources)\s*$/gmi, "")
+        .replace(/^\s*(?:\*{3,}|_{3,}|-{3,})\s*$/gm, "")
+        .replace(/^\s*[#*_`>|]+\s*$/gm, "")
+        .replace(/&lt;\s*\/?\s*[A-Za-z][^&\n]{0,240}&gt;/g, " ")
+        .replace(/<\s*\/?\s*[A-Za-z][^>\n]{0,240}>/g, " ")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+
+      if (service === "factbook") {
+        text = `> **Avvertenza:** questa è una scheda storica del World Factbook 2025; non rappresenta necessariamente la situazione attuale.\n\n${text}`;
+      }
+      if (service === "maps") {
+        text = `> Le carte CIA hanno date di pubblicazione diverse. Controlla l’anno indicato accanto a ogni mappa.\n\n${text}`;
+      }
+
+      return text;
+    }
+
+    const TRANSLATE_GOOGLE =
+      "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=it&dt=t&q=";
+
+    const entityDecoder = document.createElement("textarea");
+
+    function decodeHtmlEntities(value) {
+      entityDecoder.innerHTML = String(value ?? "");
+      return entityDecoder.value;
+    }
+
+    const FACTBOOK_KEY_IT = new Map(Object.entries({
+      "introduction": "Introduzione",
+      "background": "Quadro storico",
+      "geography": "Geografia",
+      "location": "Posizione geografica",
+      "geographic coordinates": "Coordinate geografiche",
+      "map references": "Riferimenti cartografici",
+      "area": "Superficie",
+      "area comparative": "Confronto della superficie",
+      "land boundaries": "Confini terrestri",
+      "border countries": "Paesi confinanti",
+      "coastline": "Sviluppo costiero",
+      "maritime claims": "Rivendicazioni marittime",
+      "climate": "Clima",
+      "terrain": "Territorio",
+      "elevation": "Altitudine",
+      "natural resources": "Risorse naturali",
+      "land use": "Uso del suolo",
+      "irrigated land": "Terreni irrigui",
+      "population distribution": "Distribuzione della popolazione",
+      "natural hazards": "Rischi naturali",
+      "environment current issues": "Problemi ambientali attuali",
+      "environment international agreements": "Accordi ambientali internazionali",
+      "geography note": "Nota geografica",
+      "people and society": "Popolazione e società",
+      "population": "Popolazione",
+      "nationality": "Nazionalità",
+      "ethnic groups": "Gruppi etnici",
+      "languages": "Lingue",
+      "religions": "Religioni",
+      "age structure": "Struttura per età",
+      "dependency ratios": "Indici di dipendenza",
+      "median age": "Età mediana",
+      "population growth rate": "Tasso di crescita della popolazione",
+      "birth rate": "Tasso di natalità",
+      "death rate": "Tasso di mortalità",
+      "net migration rate": "Saldo migratorio",
+      "urbanization": "Urbanizzazione",
+      "major urban areas population": "Principali aree urbane",
+      "sex ratio": "Rapporto tra i sessi",
+      "maternal mortality ratio": "Mortalità materna",
+      "infant mortality rate": "Mortalità infantile",
+      "life expectancy at birth": "Speranza di vita alla nascita",
+      "total fertility rate": "Tasso di fecondità totale",
+      "drinking water source": "Accesso all'acqua potabile",
+      "sanitation facility access": "Accesso ai servizi igienico-sanitari",
+      "major infectious diseases": "Principali malattie infettive",
+      "obesity adult prevalence rate": "Prevalenza dell'obesità negli adulti",
+      "education expenditures": "Spesa per l'istruzione",
+      "literacy": "Alfabetizzazione",
+      "school life expectancy primary to tertiary education": "Durata prevista degli studi",
+      "youth unemployment rate": "Disoccupazione giovanile",
+      "government": "Ordinamento dello Stato",
+      "country name": "Nome del Paese",
+      "government type": "Forma di governo",
+      "capital": "Capitale",
+      "administrative divisions": "Suddivisioni amministrative",
+      "independence": "Indipendenza",
+      "national holiday": "Festa nazionale",
+      "constitution": "Costituzione",
+      "legal system": "Ordinamento giuridico",
+      "citizenship": "Cittadinanza",
+      "suffrage": "Diritto di voto",
+      "executive branch": "Potere esecutivo",
+      "chief of state": "Capo dello Stato",
+      "head of government": "Capo del Governo",
+      "cabinet": "Consiglio dei ministri",
+      "elections appointments": "Elezioni e nomine",
+      "election results": "Risultati elettorali",
+      "legislative branch": "Potere legislativo",
+      "judicial branch": "Potere giudiziario",
+      "political parties and leaders": "Partiti politici e dirigenti",
+      "international organization participation": "Partecipazione alle organizzazioni internazionali",
+      "diplomatic representation in the us": "Rappresentanza diplomatica negli Stati Uniti",
+      "diplomatic representation from the us": "Rappresentanza diplomatica statunitense",
+      "flag description": "Descrizione della bandiera",
+      "national symbol s": "Simboli nazionali",
+      "national anthem": "Inno nazionale",
+      "economy": "Economia",
+      "economic overview": "Quadro economico",
+      "real gdp purchasing power parity": "PIL reale a parità di potere d'acquisto",
+      "real gdp growth rate": "Tasso di crescita reale del PIL",
+      "real gdp per capita": "PIL reale pro capite",
+      "gdp official exchange rate": "PIL al tasso di cambio ufficiale",
+      "inflation rate consumer prices": "Inflazione dei prezzi al consumo",
+      "gdp composition by sector of origin": "Composizione del PIL per settore",
+      "labor force": "Forza lavoro",
+      "unemployment rate": "Tasso di disoccupazione",
+      "population below poverty line": "Popolazione sotto la soglia di povertà",
+      "budget": "Bilancio pubblico",
+      "public debt": "Debito pubblico",
+      "fiscal year": "Anno fiscale",
+      "current account balance": "Saldo delle partite correnti",
+      "exports": "Esportazioni",
+      "exports partners": "Principali partner delle esportazioni",
+      "exports commodities": "Principali merci esportate",
+      "imports": "Importazioni",
+      "imports partners": "Principali partner delle importazioni",
+      "imports commodities": "Principali merci importate",
+      "reserves of foreign exchange and gold": "Riserve valutarie e auree",
+      "debt external": "Debito estero",
+      "exchange rates": "Tassi di cambio",
+      "energy": "Energia",
+      "electricity access": "Accesso all'elettricità",
+      "electricity production": "Produzione di energia elettrica",
+      "electricity consumption": "Consumo di energia elettrica",
+      "electricity exports": "Esportazioni di energia elettrica",
+      "electricity imports": "Importazioni di energia elettrica",
+      "electricity installed generating capacity": "Potenza elettrica installata",
+      "coal": "Carbone",
+      "petroleum": "Petrolio",
+      "natural gas": "Gas naturale",
+      "carbon dioxide emissions": "Emissioni di anidride carbonica",
+      "communications": "Comunicazioni",
+      "telephones fixed lines": "Telefonia fissa",
+      "telephones mobile cellular": "Telefonia mobile",
+      "telecommunication systems": "Sistema delle telecomunicazioni",
+      "broadcast media": "Sistema radiotelevisivo",
+      "internet country code": "Dominio Internet nazionale",
+      "internet users": "Utenti di Internet",
+      "broadband fixed subscriptions": "Abbonamenti alla banda larga fissa",
+      "transportation": "Trasporti",
+      "airports": "Aeroporti",
+      "heliports": "Eliporti",
+      "pipelines": "Oleodotti e gasdotti",
+      "railways": "Ferrovie",
+      "roadways": "Rete stradale",
+      "waterways": "Vie navigabili",
+      "merchant marine": "Marina mercantile",
+      "ports and terminals": "Porti e terminali",
+      "military and security": "Difesa e sicurezza",
+      "military and security forces": "Forze armate e di sicurezza",
+      "military expenditures": "Spesa militare",
+      "military service age and obligation": "Età e obblighi del servizio militare",
+      "military deployments": "Dispiegamenti militari",
+      "military note": "Nota sulle forze armate",
+      "terrorism": "Terrorismo",
+      "transnational issues": "Questioni transnazionali",
+      "disputes international": "Controversie internazionali",
+      "refugees and internally displaced persons": "Rifugiati e sfollati interni",
+      "illicit drugs": "Droghe illecite",
+      "note": "Nota",
+      "total": "Totale",
+      "male": "Maschi",
+      "female": "Femmine",
+      "urban": "Urbana",
+      "rural": "Rurale"
+    }).map(([key, value]) => [normalize(key), value]));
+
+    const ITALIAN_POST_EDITS = [
+      [/\bcapo di stato\b/gi, "capo dello Stato"],
+      [/\bcapo del governo\b/gi, "capo del Governo"],
+      [/\bramo esecutivo\b/gi, "potere esecutivo"],
+      [/\bramo legislativo\b/gi, "potere legislativo"],
+      [/\bramo giudiziario\b/gi, "potere giudiziario"],
+      [/\baspettativa di vita alla nascita\b/gi, "speranza di vita alla nascita"],
+      [/\bforza di lavoro\b/gi, "forza lavoro"],
+      [/\banno finanziario\b/gi, "anno fiscale"],
+      [/\blinee fisse telefoniche\b/gi, "telefonia fissa"],
+      [/\bcellulare mobile\b/gi, "telefonia mobile"],
+      [/\bdivisioni amministrative\b/gi, "suddivisioni amministrative"],
+      [/\bproblemi transnazionali\b/gi, "questioni transnazionali"],
+      [/\blinea di povertà\b/gi, "soglia di povertà"],
+      [/\bpartiti politici e leader\b/gi, "partiti politici e dirigenti"]
+    ];
+
+    function refineItalian(value) {
+      let output = String(value ?? "");
+      for (const [pattern, replacement] of ITALIAN_POST_EDITS) {
+        output = output.replace(pattern, replacement);
+      }
+      return output
+        .replace(/\s+([,.;:!?])/g, "$1")
+        .replace(/([(\[]) +/g, "$1")
+        .replace(/ +([)\]])/g, "$1")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+    }
+
+    function cleanVisibleText(value) {
+      let output = decodeHtmlEntities(String(value ?? ""));
+
+      output = output
+        .replace(/<!--[\s\S]*?-->/g, " ")
+        .replace(/<\s*\?[^>\n]*>/g, " ")
+        .replace(/<\s*!\s*[^>\n]*>/g, " ")
+        .replace(/<\s*\/?\s*[A-Za-z][^>\n]{0,240}>/g, " ")
+        .replace(/⟦\s*§?\d{1,5}§?\s*⟧/g, " ")
+        .replace(/\bZXQ\d{4}QXZ\b/g, " ")
+        .replace(/\[Image\s+\d+:\s*([^\]]*)\]/gi, "$1")
+        .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/(^|\s)[#*_`]{2,}(?=\s|$)/g, " ")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+
+      return refineItalian(output);
+    }
+
+    function humanizeKey(value) {
+      const raw = cleanVisibleText(
+        String(value ?? "")
+          .replace(/[_-]+/g, " ")
+          .replace(/([a-z])([A-Z])/g, "$1 $2")
+      );
+      return FACTBOOK_KEY_IT.get(normalize(raw)) || raw;
+    }
+
+    function removeGenericTextLabels(root) {
+      root.querySelectorAll(".factbook-key").forEach(label => {
+        const labelText = normalize(cleanVisibleText(label.textContent));
+        if (labelText !== "text" && labelText !== "testo") return;
+
+        const field = label.closest(".factbook-field");
+        if (!field) {
+          label.remove();
+          return;
+        }
+
+        const value = field.querySelector(":scope > .factbook-value");
+        if (value) {
+          const fragment = document.createDocumentFragment();
+          while (value.firstChild) fragment.appendChild(value.firstChild);
+          field.replaceWith(fragment);
+        } else {
+          label.remove();
+        }
+      });
+
+      root.querySelectorAll("summary").forEach(summary => {
+        const summaryText = normalize(cleanVisibleText(summary.textContent));
+        if (summaryText !== "text" && summaryText !== "testo") return;
+
+        const details = summary.closest("details");
+        if (!details) {
+          summary.remove();
+          return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        [...details.childNodes].forEach(node => {
+          if (node !== summary) fragment.appendChild(node);
+        });
+        details.replaceWith(fragment);
+      });
+    }
+
+    function cleanupRenderedDom(root) {
+      const junk = new Set([
+        "search cia gov", "main menu", "contact cia", "careers",
+        "news stories", "about cia", "resources", "skip to content",
+        "explore more", "agency"
+      ]);
+
+      root.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6").forEach(el => {
+        const cleaned = cleanVisibleText(el.textContent);
+        const normalized = normalize(cleaned);
+        if (!cleaned || junk.has(normalized) || /^[#*_`>|.\-–—\s]+$/.test(cleaned)) {
+          el.remove();
+        }
+      });
+
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+
+      nodes.forEach(node => {
+        const parent = node.parentElement;
+        if (!parent || parent.closest("script, style")) return;
+        const original = node.nodeValue || "";
+        const leading = original.match(/^\s*/)?.[0] || "";
+        const trailing = original.match(/\s*$/)?.[0] || "";
+        const core = cleanVisibleText(original);
+        node.nodeValue = core ? leading + core + trailing : "";
+      });
+
+      root.querySelectorAll("p:empty, li:empty, h1:empty, h2:empty, h3:empty, h4:empty").forEach(el => el.remove());
+      removeGenericTextLabels(root);
+    }
+
+    function shouldTranslate(value) {
+      const text = String(value ?? "").trim();
+      if (text.length < 2) return false;
+      if (!/[A-Za-z]/.test(text)) return false;
+      if (/^(?:https?:\/\/|www\.)/i.test(text)) return false;
+      if (/^[A-Z]{2,4}$/.test(text)) return false;
+      return true;
+    }
+
+    async function googleTranslate(text) {
+      const response = await fetch(TRANSLATE_GOOGLE + encodeURIComponent(text), {
+        cache: "no-store"
+      });
+      if (!response.ok) throw new Error("Traduzione HTTP " + response.status);
+      const data = await response.json();
+      const translated = Array.isArray(data?.[0])
+        ? data[0].map(part => part?.[0] || "").join("")
+        : "";
+      if (!translated.trim()) throw new Error("Traduzione vuota");
+      return translated;
+    }
+
+    function buildTranslationGroups(items, maxChars = 1700, maxItems = 8) {
+      const groups = [];
+      let group = [];
+      let size = 0;
+
+      for (const item of items) {
+        const estimated = item.length + 24;
+        if (group.length && (group.length >= maxItems || size + estimated > maxChars)) {
+          groups.push(group);
+          group = [];
+          size = 0;
+        }
+        group.push(item);
+        size += estimated;
+      }
+      if (group.length) groups.push(group);
+      return groups;
+    }
+
+    async function translateGroup(texts) {
+      const uncached = texts.filter(t => !state.translationCache.has(t));
+      if (!uncached.length) return;
+
+      const markers = uncached.map((_, index) =>
+        "⟦§" + String(index).padStart(4, "0") + "§⟧"
+      );
+      const payload = uncached
+        .map((item, index) => `${markers[index]}\n${item}`)
+        .join("\n");
+
+      try {
+        const result = await googleTranslate(payload);
+        const positions = markers.map(marker => result.indexOf(marker));
+
+        if (positions.every(pos => pos >= 0)) {
+          for (let i = 0; i < markers.length; i++) {
+            const start = positions[i] + markers[i].length;
+            const end = i + 1 < markers.length ? positions[i + 1] : result.length;
+            const translated = refineItalian(cleanVisibleText(result.slice(start, end)));
+            state.translationCache.set(uncached[i], translated || uncached[i]);
+          }
+          return;
+        }
+      } catch (_) {
+        // Se il formato in blocco fallisce, prova i testi singolarmente.
+      }
+
+      for (const item of uncached) {
+        try {
+          const translated = refineItalian(cleanVisibleText(await googleTranslate(item)));
+          state.translationCache.set(item, translated || item);
+        } catch (_) {
+          state.translationCache.set(item, item);
+        }
+      }
+    }
+
+    async function translateRootToItalian(root) {
+      cleanupRenderedDom(root);
+
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      const uniqueTexts = [];
+      const seen = new Set();
+
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const parent = node.parentElement;
+        if (!parent) continue;
+        if (parent.closest("[data-no-translate], script, style, code, pre")) continue;
+
+        const text = cleanVisibleText(node.nodeValue);
+        if (!shouldTranslate(text)) continue;
+
+        nodes.push({ node, text });
+        if (!seen.has(text)) {
+          seen.add(text);
+          uniqueTexts.push(text);
+        }
+      }
+
+      const groups = buildTranslationGroups(uniqueTexts);
+      const workers = Math.min(3, groups.length);
+      let cursor = 0;
+
+      async function worker() {
+        while (cursor < groups.length) {
+          const group = groups[cursor++];
+          await translateGroup(group);
+        }
+      }
+
+      await Promise.all(Array.from({ length: workers }, worker));
+
+      nodes.forEach(({ node, text }) => {
+        const translated = state.translationCache.get(text);
+        if (!translated || translated === text) return;
+
+        const original = node.nodeValue || "";
+        const leading = original.match(/^\s*/)?.[0] || "";
+        const trailing = original.match(/\s*$/)?.[0] || "";
+        node.nodeValue = leading + refineItalian(cleanVisibleText(translated)) + trailing;
+      });
+
+      cleanupRenderedDom(root);
+      return root;
+    }
+
+    async function loadFactbookFallback(country) {
+      const gec = FACTBOOK_GEC[country.iso2];
+      if (!gec) throw new Error("Codice GEC non disponibile");
+
+      const attempts = FACTBOOK_REGIONS.map(async region => {
+        const datasetUrl =
+          `https://cdn.jsdelivr.net/gh/factbook/factbook.json@master/${region}/${gec}.json`;
+        const response = await fetch(datasetUrl, { cache: "force-cache" });
+        if (!response.ok) throw new Error(region + ": " + response.status);
+        const data = await response.json();
+        return { data, datasetUrl, region };
+      });
+
+      if (typeof Promise.any === "function") {
+        return Promise.any(attempts);
+      }
+
+      for (const attempt of attempts) {
+        try { return await attempt; } catch (_) {}
+      }
+      throw new Error("Scheda non trovata");
+    }
+
+    async function renderFactbookJson(data, datasetUrl) {
+      const expectedCountry = state.country?.key;
+      els.sourceNote.textContent =
+        "World Factbook CIA 2025 · copia strutturata pubblica conservata da factbook.json";
+
+      els.content.innerHTML =
+        '<div class="status"><div class="spinner"></div><div>Traduzione automatica in italiano in corso…</div></div>';
+
+      const wrapper = document.createElement("div");
+      wrapper.innerHTML = `
+        <div class="notice" data-no-translate>
+          La CIA ha chiuso il World Factbook nel febbraio 2026 e molte vecchie pagine ora
+          reindirizzano all’annuncio di chiusura. Per mostrare ancora tutti i campi, questa
+          sezione usa una copia JSON del contenuto CIA 2025, conservata nel progetto
+          <a href="${FACTBOOK_REPO}" target="_blank" rel="noopener noreferrer">factbook.json</a>.
+          Il collegamento “Apri la pagina ufficiale” resta diretto al sito CIA.
+        </div>
+        <div class="factbook-tree">${renderJsonObject(data, 0)}</div>`;
+
+      await translateRootToItalian(wrapper.querySelector(".factbook-tree"));
+
+      if (state.country?.key !== expectedCountry || state.tab !== "factbook") return;
+      els.content.innerHTML = "";
+      els.content.appendChild(wrapper);
+      els.content.scrollTop = 0;
+    }
+
+    function renderJsonObject(value, level) {
+      if (value === null || value === undefined) {
+        return '<span class="factbook-value">—</span>';
+      }
+
+      if (Array.isArray(value)) {
+        if (!value.length) return '<span class="factbook-value">—</span>';
+        return `<ul>${value.map(item => `<li>${renderJsonObject(item, level + 1)}</li>`).join("")}</ul>`;
+      }
+
+      if (typeof value !== "object") {
+        return `<span class="factbook-value">${escapeHtml(cleanVisibleText(value))}</span>`;
+      }
+
+      return Object.entries(value).map(([key, val]) => {
+        const normalizedKey = normalize(key);
+
+        // Nel dataset molte voci usano la proprietà tecnica "text".
+        // Mostriamo direttamente il contenuto senza l'etichetta ripetitiva "Testo".
+        if (normalizedKey === "text" || normalizedKey === "testo") {
+          return renderJsonObject(val, level);
+        }
+
+        const displayKey = humanizeKey(key);
+        const isObject = val && typeof val === "object";
+        if (level === 0 || (isObject && !Array.isArray(val) && Object.keys(val).length > 3)) {
+          return `
+            <details ${level === 0 ? "open" : ""}>
+              <summary>${escapeHtml(displayKey)}</summary>
+              <div class="factbook-body">${renderJsonObject(val, level + 1)}</div>
+            </details>`;
+        }
+
+        return `
+          <div class="factbook-field">
+            <div class="factbook-key">${escapeHtml(displayKey)}</div>
+            <div class="factbook-value">${renderJsonObject(val, level + 1)}</div>
+          </div>`;
+      }).join("");
+    }
+
+    async function renderContent(markdown, service, sourceUrl) {
+      const expectedCountry = state.country?.key;
+      const expectedTab = service;
+      const parserAvailable = window.marked && window.DOMPurify;
+
+      els.content.innerHTML =
+        '<div class="status"><div class="spinner"></div><div>Traduzione automatica in italiano in corso…</div></div>';
+
+      if (!parserAvailable) {
+        const fallback = document.createElement("div");
+        fallback.innerHTML = `<pre>${escapeHtml(markdown)}</pre>`;
+        await translateRootToItalian(fallback);
+        if (state.country?.key === expectedCountry && state.tab === expectedTab) {
+          els.content.innerHTML = "";
+          els.content.appendChild(fallback);
+        }
+        return;
+      }
+
+      marked.setOptions({
+        gfm: true,
+        breaks: false,
+        headerIds: false,
+        mangle: false
+      });
+
+      const html = marked.parse(markdown);
+      const temp = document.createElement("div");
+      temp.innerHTML = DOMPurify.sanitize(html, {
+        ADD_ATTR: ["target", "rel", "data-no-translate"],
+        ADD_TAGS: ["iframe"]
+      });
+
+      // Le avvertenze aggiunte dall'applicazione sono già in italiano.
+      const firstBlockquote = temp.querySelector("blockquote");
+      if (firstBlockquote && (service === "factbook" || service === "maps")) {
+        firstBlockquote.setAttribute("data-no-translate", "");
+      }
+
+      temp.querySelectorAll("a").forEach(a => {
+        try {
+          a.href = new URL(a.getAttribute("href"), sourceUrl).href;
+        } catch (_) {}
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      });
+
+      temp.querySelectorAll("img").forEach(img => {
+        try {
+          img.src = new URL(img.getAttribute("src"), sourceUrl).href;
+        } catch (_) {}
+        img.loading = "lazy";
+        img.referrerPolicy = "no-referrer";
+        img.alt = cleanVisibleText(img.alt).replace(/^Image\s+\d+:\s*/i, "");
+      });
+
+      temp.querySelectorAll("table").forEach(table => {
+        const wrap = document.createElement("div");
+        wrap.className = "table-wrap";
+        table.parentNode.insertBefore(wrap, table);
+        wrap.appendChild(table);
+      });
+
+      cleanupRenderedDom(temp);
+
+      if (!temp.textContent.trim() && !temp.querySelector("img")) {
+        temp.innerHTML = `
+          <div class="error" data-no-translate>
+            La pagina CIA è stata raggiunta, ma non contiene dati leggibili automaticamente.
+            Usa il collegamento alla fonte ufficiale.
+          </div>`;
+      } else {
+        await translateRootToItalian(temp);
+
+      }
+
+      if (state.country?.key !== expectedCountry || state.tab !== expectedTab) return;
+      els.content.innerHTML = "";
+      els.content.appendChild(temp);
+      els.content.scrollTop = 0;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+      })[char]);
+    }
+
+
+    const TAB_LABELS = {
+      factbook: "World Factbook 2025",
+      leaders: "World Leaders",
+      maps: "CIA Maps"
+    };
+
+    function exportFileBase() {
+      const country = state.country?.it || "Paese";
+      const section = TAB_LABELS[state.tab] || "Dati CIA";
+      return `${country} - ${section}`
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[<>:"/\\|?*\u0000-\u001F]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function exportReady() {
+      return Boolean(
+        state.country &&
+        els.content.textContent.trim() &&
+        !els.content.querySelector(".status")
+      );
+    }
+
+    function collectExportBlocks() {
+      const root = els.content.cloneNode(true);
+      root.removeAttribute("id");
+      root.querySelectorAll(".status, .spinner").forEach(el => el.remove());
+      root.querySelectorAll("details").forEach(details => {
+        details.open = true;
+        details.setAttribute("open", "");
+      });
+      cleanupRenderedDom(root);
+
+      const blocks = [];
+
+      function addBlock(block) {
+        const value = cleanVisibleText(block.text || block.value || "");
+        const key = cleanVisibleText(block.key || "");
+        if (!value && !key) return;
+
+        const normalized = JSON.stringify({
+          type: block.type,
+          level: block.level || 0,
+          key,
+          value
+        });
+        if (blocks.length && blocks[blocks.length - 1]._normalized === normalized) return;
+
+        blocks.push({
+          ...block,
+          key,
+          text: value,
+          value,
+          _normalized: normalized
+        });
+      }
+
+      function directChild(element, className) {
+        return Array.from(element.children || [])
+          .find(child => child.classList?.contains(className)) || null;
+      }
+
+      function walk(node) {
+        if (!node || node.nodeType !== Node.ELEMENT_NODE) return;
+        const el = node;
+        const tag = el.tagName.toLowerCase();
+
+        if (el.matches(".status, .spinner, script, style, button")) return;
+
+        if (tag === "details") {
+          const summary = Array.from(el.children)
+            .find(child => child.tagName?.toLowerCase() === "summary");
+          if (summary) {
+            addBlock({
+              type: "heading",
+              level: 1,
+              text: summary.textContent
+            });
+          }
+          Array.from(el.children).forEach(child => {
+            if (child !== summary) walk(child);
+          });
+          return;
+        }
+
+        if (el.classList.contains("factbook-field")) {
+          const keyEl = directChild(el, "factbook-key");
+          const valueEl = directChild(el, "factbook-value");
+          addBlock({
+            type: "keyvalue",
+            key: keyEl?.textContent || "",
+            value: valueEl?.textContent || ""
+          });
+          return;
+        }
+
+        if (/^h[1-6]$/.test(tag)) {
+          addBlock({
+            type: "heading",
+            level: Math.min(3, Number(tag.slice(1))),
+            text: el.textContent
+          });
+          return;
+        }
+
+        if (tag === "p" || el.classList.contains("notice") ||
+            el.classList.contains("translation-note")) {
+          addBlock({
+            type: el.classList.contains("notice") ? "note" : "paragraph",
+            text: el.textContent
+          });
+          return;
+        }
+
+        if (tag === "li") {
+          addBlock({ type: "bullet", text: el.textContent });
+          return;
+        }
+
+        if (tag === "table") {
+          el.querySelectorAll("tr").forEach(row => {
+            const cells = Array.from(row.querySelectorAll("th, td"))
+              .map(cell => cleanVisibleText(cell.textContent))
+              .filter(Boolean);
+            if (cells.length) addBlock({ type: "table-row", text: cells.join(" | ") });
+          });
+          return;
+        }
+
+        if (tag === "img") {
+          const alt = cleanVisibleText(el.getAttribute("alt") || "");
+          if (alt) addBlock({ type: "paragraph", text: `[Immagine: ${alt}]` });
+          return;
+        }
+
+        Array.from(el.children || []).forEach(walk);
+      }
+
+      walk(root);
+      return blocks.map(({ _normalized, ...block }) => block);
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      // Su alcuni dispositivi Android il download parte con un piccolo ritardo.
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+    }
+
+    function setExportBusy(button, busy, normalLabel, busyLabel) {
+      button.disabled = busy;
+      button.textContent = busy ? busyLabel : normalLabel;
+    }
+
+    // ------------------------------------------------------------------
+    // GENERATORE PDF REALE, SENZA FINESTRA DI STAMPA
+    // ------------------------------------------------------------------
+
+    function pdfSafeText(value) {
+      return cleanVisibleText(value)
+        .replace(/[“”]/g, '"')
+        .replace(/[‘’]/g, "'")
+        .replace(/[–—]/g, "-")
+        .replace(/…/g, "...")
+        .replace(/•/g, "-")
+        .replace(/→/g, "->")
+        .replace(/←/g, "<-")
+        .replace(/≤/g, "<=")
+        .replace(/≥/g, ">=")
+        .replace(/€+/g, "EUR ")
+        .replace(/[^\u0009\u000A\u000D\u0020-\u00FF]/g, "?")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function approximateTextWidth(text, fontSize, bold = false) {
+      let units = 0;
+      for (const char of String(text ?? "")) {
+        if (char === " ") units += 0.30;
+        else if (/[ilI1.,:;!'|]/.test(char)) units += 0.30;
+        else if (/[MW@%&]/.test(char)) units += 0.94;
+        else if (/[A-Z0-9]/.test(char)) units += 0.68;
+        else units += 0.58;
+      }
+      return units * fontSize * (bold ? 1.045 : 1);
+    }
+
+    function wrapPdfText(value, maxWidth, fontSize, bold = false) {
+      const text = pdfSafeText(value);
+      if (!text) return [];
+
+      // Piccolo margine di sicurezza per evitare qualsiasi uscita dal foglio.
+      const safeWidth = Math.max(28, maxWidth * 0.94);
+      const words = text.split(/\s+/);
+      const lines = [];
+      let current = "";
+
+      function splitLongToken(token) {
+        const fragments = [];
+        let fragment = "";
+        for (const char of token) {
+          const candidate = fragment + char;
+          if (fragment && approximateTextWidth(candidate, fontSize, bold) > safeWidth) {
+            fragments.push(fragment);
+            fragment = char;
+          } else {
+            fragment = candidate;
+          }
+        }
+        if (fragment) fragments.push(fragment);
+        return fragments;
+      }
+
+      for (const word of words) {
+        const candidate = current ? current + " " + word : word;
+        if (approximateTextWidth(candidate, fontSize, bold) <= safeWidth) {
+          current = candidate;
+          continue;
+        }
+
+        if (current) {
+          lines.push(current);
+          current = "";
+        }
+
+        if (approximateTextWidth(word, fontSize, bold) > safeWidth) {
+          const pieces = splitLongToken(word);
+          if (pieces.length > 1) lines.push(...pieces.slice(0, -1));
+          current = pieces.at(-1) || "";
+        } else {
+          current = word;
+        }
+      }
+
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function unicodeToWinAnsiCode(char) {
+      const code = char.charCodeAt(0);
+      if (code <= 255) return code;
+
+      const map = {
+        0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84,
+        0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88,
+        0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C,
+        0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93,
+        0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97,
+        0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B,
+        0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F
+      };
+      return map[code] ?? 0x3F;
+    }
+
+    function pdfEscapeText(value) {
+      let output = "";
+      for (const char of pdfSafeText(value)) {
+        const code = unicodeToWinAnsiCode(char);
+        if (code === 0x28 || code === 0x29 || code === 0x5C) {
+          output += "\\" + String.fromCharCode(code);
+        } else if (code >= 32 && code <= 126) {
+          output += String.fromCharCode(code);
+        } else {
+          output += "\\" + code.toString(8).padStart(3, "0");
+        }
+      }
+      return output;
+    }
+
+    function pdfHexColor(hex) {
+      const clean = String(hex || "#000000").replace("#", "");
+      const full = clean.length === 3
+        ? clean.split("").map(char => char + char).join("")
+        : clean.padEnd(6, "0").slice(0, 6);
+      return [0, 2, 4].map(index => parseInt(full.slice(index, index + 2), 16) / 255);
+    }
+
+    function buildPdfPages(blocks) {
+      const pageWidth = 595.28;
+      const pageHeight = 841.89;
+      const left = 42;
+      const right = 42;
+      const topFirst = 42;
+      const topOther = 66;
+      const bottom = 46;
+      const usableWidth = pageWidth - left - right;
+
+      const pages = [[]];
+      let pageIndex = 0;
+      let y = pageHeight - topFirst;
+
+      function addOperation(operation) {
+        pages[pageIndex].push(operation);
+      }
+
+      function newPage() {
+        pages.push([]);
+        pageIndex++;
+        y = pageHeight - topOther;
+      }
+
+      function ensureSpace(height) {
+        if (y - height < bottom) newPage();
+      }
+
+      function addLine(yPosition, color = "#D6E0E6", lineWidth = 0.65,
+                       x1 = left, x2 = pageWidth - right) {
+        addOperation({
+          type: "line",
+          x1, y1: yPosition, x2, y2: yPosition,
+          color, lineWidth
+        });
+      }
+
+      function addText(text, {
+        size = 9.6,
+        bold = false,
+        color = "#243746",
+        indent = 0,
+        before = 0,
+        after = 5,
+        lineHeight = null,
+        maxWidth = null
+      } = {}) {
+        const safe = pdfSafeText(text);
+        if (!safe) return;
+
+        const width = maxWidth || (usableWidth - indent);
+        const lh = lineHeight || size * 1.35;
+        const lines = wrapPdfText(safe, width, size, bold);
+        y -= before;
+
+        for (const line of lines) {
+          ensureSpace(lh);
+          addOperation({
+            type: "text",
+            text: line,
+            x: left + indent,
+            y,
+            size,
+            bold,
+            color
+          });
+          y -= lh;
+        }
+        y -= after;
+      }
+
+      function addHeading(text, level = 1) {
+        const size = level === 1 ? 13.6 : level === 2 ? 11.7 : 10.7;
+        const bold = true;
+        const lines = wrapPdfText(text, usableWidth - 24, size, bold);
+        const lh = size * 1.28;
+        const boxHeight = Math.max(27, lines.length * lh + 11);
+        const before = level === 1 ? 10 : 7;
+        const after = 6;
+
+        ensureSpace(before + boxHeight + after);
+        y -= before;
+        const bottomY = y - boxHeight + 3;
+
+        addOperation({
+          type: "rect",
+          x: left,
+          y: bottomY,
+          width: usableWidth,
+          height: boxHeight,
+          fill: level === 1 ? "#E4EEF4" : "#F1F5F7",
+          stroke: level === 1 ? "#B9CEDA" : "#D5E0E5",
+          lineWidth: 0.55
+        });
+        addOperation({
+          type: "rect",
+          x: left,
+          y: bottomY,
+          width: level === 1 ? 6 : 4,
+          height: boxHeight,
+          fill: level === 1 ? "#1E5B7A" : "#4D829C"
+        });
+
+        let textY = y - size - 1;
+        for (const line of lines) {
+          addOperation({
+            type: "text",
+            text: line,
+            x: left + 14,
+            y: textY,
+            size,
+            bold: true,
+            color: "#173B57"
+          });
+          textY -= lh;
+        }
+        y = bottomY - after;
+      }
+
+      function addKeyValue(key, value) {
+        const cleanKey = pdfSafeText(key);
+        const cleanValue = pdfSafeText(value);
+        if (!cleanKey && !cleanValue) return;
+
+        ensureSpace(38);
+        y -= 3;
+        if (cleanKey) {
+          addText(cleanKey, {
+            size: 8.6,
+            bold: true,
+            color: "#1E5B7A",
+            indent: 8,
+            after: 2,
+            maxWidth: usableWidth - 16
+          });
+        }
+        if (cleanValue) {
+          addText(cleanValue, {
+            size: 9.25,
+            color: "#263845",
+            indent: 8,
+            after: 5,
+            lineHeight: 12.5,
+            maxWidth: usableWidth - 16
+          });
+        }
+        addLine(y + 2, "#DDE5EA", 0.45, left + 8, pageWidth - right);
+        y -= 4;
+      }
+
+      function addNote(text) {
+        const lines = wrapPdfText(text, usableWidth - 26, 8.9, false);
+        const height = Math.max(28, lines.length * 12.1 + 12);
+        ensureSpace(height + 8);
+        const topY = y - 3;
+        const bottomY = topY - height;
+        addOperation({
+          type: "rect", x: left, y: bottomY,
+          width: usableWidth, height,
+          fill: "#FFF8E3", stroke: "#E5CF8B", lineWidth: 0.55
+        });
+        addOperation({
+          type: "rect", x: left, y: bottomY,
+          width: 5, height, fill: "#C79724"
+        });
+        let textY = topY - 12;
+        for (const line of lines) {
+          addOperation({
+            type: "text", text: line,
+            x: left + 14, y: textY,
+            size: 8.9, bold: false, color: "#5B4A1C"
+          });
+          textY -= 12.1;
+        }
+        y = bottomY - 8;
+      }
+
+      // Testata grafica della prima pagina.
+      const title = state.country?.it || "Dati CIA";
+      const subtitle = TAB_LABELS[state.tab] || "Dati CIA";
+      const titleLines = wrapPdfText(title, usableWidth - 34, 20, true);
+      const bannerHeight = Math.max(78, titleLines.length * 25 + 45);
+      const bannerBottom = y - bannerHeight;
+
+      addOperation({
+        type: "rect", x: left, y: bannerBottom,
+        width: usableWidth, height: bannerHeight,
+        fill: "#173B57"
+      });
+      addOperation({
+        type: "rect", x: left, y: bannerBottom,
+        width: 8, height: bannerHeight,
+        fill: "#E0B84E"
+      });
+
+      let titleY = y - 27;
+      for (const line of titleLines) {
+        addOperation({
+          type: "text", text: line,
+          x: left + 22, y: titleY,
+          size: 20, bold: true, color: "#FFFFFF"
+        });
+        titleY -= 25;
+      }
+      addOperation({
+        type: "text", text: subtitle,
+        x: left + 22, y: bannerBottom + 17,
+        size: 10.5, bold: true, color: "#DDEAF1"
+      });
+      y = bannerBottom - 12;
+
+      const sourceTitle = `Fonte: ${els.sourceNote.textContent}`;
+      const sourceUrl = els.sourceLink.href;
+      const sourceLines = [
+        ...wrapPdfText(sourceTitle, usableWidth - 24, 8.1, true),
+        ...wrapPdfText(sourceUrl, usableWidth - 24, 7.4, false)
+      ];
+      const sourceHeight = Math.max(35, sourceLines.length * 10.4 + 12);
+      ensureSpace(sourceHeight + 12);
+      const sourceBottom = y - sourceHeight;
+      addOperation({
+        type: "rect", x: left, y: sourceBottom,
+        width: usableWidth, height: sourceHeight,
+        fill: "#F3F6F8", stroke: "#CBD9E0", lineWidth: 0.55
+      });
+      let sourceY = y - 13;
+      sourceLines.forEach((line, index) => {
+        addOperation({
+          type: "text", text: line,
+          x: left + 12, y: sourceY,
+          size: index === 0 ? 8.1 : 7.4,
+          bold: index === 0,
+          color: index === 0 ? "#173B57" : "#536875"
+        });
+        sourceY -= 10.4;
+      });
+      y = sourceBottom - 12;
+
+      for (const block of blocks) {
+        if (block.type === "heading") {
+          addHeading(block.text, block.level || 1);
+        } else if (block.type === "keyvalue") {
+          addKeyValue(block.key, block.value || "");
+        } else if (block.type === "bullet") {
+          addText("• " + block.text, {
+            size: 9.3, indent: 14, after: 3,
+            maxWidth: usableWidth - 18
+          });
+        } else if (block.type === "table-row") {
+          addText(block.text, {
+            size: 8.7, color: "#344B59", indent: 8,
+            before: 2, after: 3, maxWidth: usableWidth - 16
+          });
+          addLine(y + 1, "#E5EAED", 0.4, left + 8, pageWidth - right);
+        } else if (block.type === "note") {
+          addNote(block.text);
+        } else {
+          addText(block.text, {
+            size: 9.35, color: "#263845", after: 5,
+            lineHeight: 12.7
+          });
+        }
+      }
+
+      return { pages, pageWidth, pageHeight, left, right };
+    }
+
+    function createPdfBlob(blocks) {
+      const { pages, pageWidth, pageHeight, left, right } = buildPdfPages(blocks);
+      const objects = [null];
+
+      function addObject(content = "") {
+        objects.push(content);
+        return objects.length - 1;
+      }
+
+      function colorCommand(hex, stroke = false) {
+        const [r, g, b] = pdfHexColor(hex);
+        return `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} ${stroke ? "RG" : "rg"}`;
+      }
+
+      function operationCommand(op) {
+        if (op.type === "rect") {
+          const commands = ["q"];
+          if (op.fill) commands.push(colorCommand(op.fill));
+          if (op.stroke) commands.push(colorCommand(op.stroke, true));
+          if (op.lineWidth) commands.push(`${op.lineWidth.toFixed(2)} w`);
+          commands.push(
+            `${op.x.toFixed(2)} ${op.y.toFixed(2)} ` +
+            `${op.width.toFixed(2)} ${op.height.toFixed(2)} re ` +
+            `${op.fill && op.stroke ? "B" : op.fill ? "f" : "S"}`
+          );
+          commands.push("Q");
+          return commands.join(" ");
+        }
+
+        if (op.type === "line") {
+          return [
+            "q",
+            colorCommand(op.color || "#000000", true),
+            `${(op.lineWidth || 0.5).toFixed(2)} w`,
+            `${op.x1.toFixed(2)} ${op.y1.toFixed(2)} m`,
+            `${op.x2.toFixed(2)} ${op.y2.toFixed(2)} l S`,
+            "Q"
+          ].join(" ");
+        }
+
+        return (
+          `${colorCommand(op.color || "#000000")} ` +
+          `BT /F${op.bold ? "B" : "R"} ${op.size.toFixed(2)} Tf ` +
+          `1 0 0 1 ${op.x.toFixed(2)} ${op.y.toFixed(2)} Tm ` +
+          `(${pdfEscapeText(op.text)}) Tj ET`
+        );
+      }
+
+      const catalogId = addObject();
+      const pagesId = addObject();
+      const regularFontId = addObject(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+      );
+      const boldFontId = addObject(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+      );
+      const infoId = addObject(
+        `<< /Title (${pdfEscapeText(`${state.country?.it || "Dati CIA"} - ${TAB_LABELS[state.tab] || "Dati CIA"}`)}) ` +
+        `/Author (Atlante CIA delle Nazioni) /Creator (Atlante CIA delle Nazioni) >>`
+      );
+
+      const pageIds = [];
+
+      pages.forEach((operations, index) => {
+        const decorations = [];
+        if (index > 0) {
+          decorations.push({
+            type: "text",
+            text: `${state.country?.it || "Dati CIA"} - ${TAB_LABELS[state.tab] || "Dati CIA"}`,
+            x: left,
+            y: pageHeight - 34,
+            size: 8.2,
+            bold: true,
+            color: "#173B57"
+          });
+          decorations.push({
+            type: "line",
+            x1: left, y1: pageHeight - 44,
+            x2: pageWidth - right, y2: pageHeight - 44,
+            color: "#9AB7C6", lineWidth: 0.65
+          });
+        }
+
+        decorations.push({
+          type: "line",
+          x1: left, y1: 34,
+          x2: pageWidth - right, y2: 34,
+          color: "#CDD9DF", lineWidth: 0.5
+        });
+        decorations.push({
+          type: "text",
+          text: "Atlante CIA delle Nazioni - dati storici 2025",
+          x: left,
+          y: 21,
+          size: 7.2,
+          bold: false,
+          color: "#637884"
+        });
+        decorations.push({
+          type: "text",
+          text: `Pagina ${index + 1} di ${pages.length}`,
+          x: pageWidth - right - 70,
+          y: 21,
+          size: 7.2,
+          bold: false,
+          color: "#637884"
+        });
+
+        const commands = [...decorations, ...operations]
+          .map(operationCommand)
+          .join("\n");
+
+        const contentId = addObject(
+          `<< /Length ${commands.length} >>\nstream\n${commands}\nendstream`
+        );
+
+        const pageId = addObject(
+          `<< /Type /Page /Parent ${pagesId} 0 R ` +
+          `/MediaBox [0 0 ${pageWidth.toFixed(2)} ${pageHeight.toFixed(2)}] ` +
+          `/Resources << /Font << /FR ${regularFontId} 0 R /FB ${boldFontId} 0 R >> >> ` +
+          `/Contents ${contentId} 0 R >>`
+        );
+        pageIds.push(pageId);
+      });
+
+      objects[catalogId] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+      objects[pagesId] =
+        `<< /Type /Pages /Count ${pageIds.length} /Kids [` +
+        pageIds.map(id => `${id} 0 R`).join(" ") +
+        "] >>";
+
+      let pdf = "%PDF-1.4\n%CIA-ATLAS\n";
+      const offsets = [0];
+
+      for (let id = 1; id < objects.length; id++) {
+        offsets[id] = pdf.length;
+        pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`;
+      }
+
+      const xrefOffset = pdf.length;
+      pdf += `xref\n0 ${objects.length}\n`;
+      pdf += "0000000000 65535 f \n";
+      for (let id = 1; id < objects.length; id++) {
+        pdf += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
+      }
+
+      pdf +=
+        `trailer\n<< /Size ${objects.length} /Root ${catalogId} 0 R /Info ${infoId} 0 R >>\n` +
+        `startxref\n${xrefOffset}\n%%EOF`;
+
+      return new Blob([pdf], { type: "application/pdf" });
+    }
+
+    async function saveAsPdf() {
+      if (!exportReady()) {
+        alert("Attendi che il contenuto sia stato caricato e tradotto.");
+        return;
+      }
+
+      setExportBusy(els.pdfBtn, true, "📄 Salva PDF", "Creazione PDF…");
+      try {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        const blocks = collectExportBlocks();
+        const blob = createPdfBlob(blocks);
+        downloadBlob(blob, exportFileBase() + ".pdf");
+      } catch (error) {
+        console.error(error);
+        alert("Non è stato possibile creare il PDF. Riprova dopo aver ricaricato la pagina.");
+      } finally {
+        setExportBusy(els.pdfBtn, false, "📄 Salva PDF", "Creazione PDF…");
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // GENERATORE DOCX REALE (OOXML IN ARCHIVIO ZIP)
+    // ------------------------------------------------------------------
+
+    function xmlEscape(value) {
+      return String(value ?? "")
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    }
+
+    function concatUint8Arrays(parts) {
+      const length = parts.reduce((sum, part) => sum + part.length, 0);
+      const output = new Uint8Array(length);
+      let offset = 0;
+      for (const part of parts) {
+        output.set(part, offset);
+        offset += part.length;
+      }
+      return output;
+    }
+
+    function makeBinaryHeader(length, writer) {
+      const bytes = new Uint8Array(length);
+      const view = new DataView(bytes.buffer);
+      writer(view);
+      return bytes;
+    }
+
+    const CRC32_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[n] = c >>> 0;
+      }
+      return table;
+    })();
+
+    function crc32(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (const byte of bytes) {
+        crc = CRC32_TABLE[(crc ^ byte) & 0xFF] ^ (crc >>> 8);
+      }
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function dosDateTime(date = new Date()) {
+      const year = Math.max(1980, date.getFullYear());
+      const time =
+        ((date.getHours() & 0x1F) << 11) |
+        ((date.getMinutes() & 0x3F) << 5) |
+        ((Math.floor(date.getSeconds() / 2)) & 0x1F);
+      const dosDate =
+        (((year - 1980) & 0x7F) << 9) |
+        (((date.getMonth() + 1) & 0x0F) << 5) |
+        (date.getDate() & 0x1F);
+      return { time, date: dosDate };
+    }
+
+    function createStoredZip(entries) {
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      const records = [];
+      let localOffset = 0;
+      const stamp = dosDateTime();
+
+      for (const entry of entries) {
+        const nameBytes = encoder.encode(entry.name);
+        const dataBytes = typeof entry.data === "string"
+          ? encoder.encode(entry.data)
+          : entry.data;
+        const checksum = crc32(dataBytes);
+        const flags = 0x0800;
+
+        const localHeader = makeBinaryHeader(30, view => {
+          view.setUint32(0, 0x04034B50, true);
+          view.setUint16(4, 20, true);
+          view.setUint16(6, flags, true);
+          view.setUint16(8, 0, true);
+          view.setUint16(10, stamp.time, true);
+          view.setUint16(12, stamp.date, true);
+          view.setUint32(14, checksum, true);
+          view.setUint32(18, dataBytes.length, true);
+          view.setUint32(22, dataBytes.length, true);
+          view.setUint16(26, nameBytes.length, true);
+          view.setUint16(28, 0, true);
+        });
+
+        localParts.push(localHeader, nameBytes, dataBytes);
+        records.push({
+          nameBytes,
+          dataBytes,
+          checksum,
+          flags,
+          offset: localOffset
+        });
+        localOffset += localHeader.length + nameBytes.length + dataBytes.length;
+      }
+
+      const centralOffset = localOffset;
+      let centralSize = 0;
+
+      for (const record of records) {
+        const centralHeader = makeBinaryHeader(46, view => {
+          view.setUint32(0, 0x02014B50, true);
+          view.setUint16(4, 20, true);
+          view.setUint16(6, 20, true);
+          view.setUint16(8, record.flags, true);
+          view.setUint16(10, 0, true);
+          view.setUint16(12, stamp.time, true);
+          view.setUint16(14, stamp.date, true);
+          view.setUint32(16, record.checksum, true);
+          view.setUint32(20, record.dataBytes.length, true);
+          view.setUint32(24, record.dataBytes.length, true);
+          view.setUint16(28, record.nameBytes.length, true);
+          view.setUint16(30, 0, true);
+          view.setUint16(32, 0, true);
+          view.setUint16(34, 0, true);
+          view.setUint16(36, 0, true);
+          view.setUint32(38, 0, true);
+          view.setUint32(42, record.offset, true);
+        });
+
+        centralParts.push(centralHeader, record.nameBytes);
+        centralSize += centralHeader.length + record.nameBytes.length;
+      }
+
+      const endHeader = makeBinaryHeader(22, view => {
+        view.setUint32(0, 0x06054B50, true);
+        view.setUint16(4, 0, true);
+        view.setUint16(6, 0, true);
+        view.setUint16(8, records.length, true);
+        view.setUint16(10, records.length, true);
+        view.setUint32(12, centralSize, true);
+        view.setUint32(16, centralOffset, true);
+        view.setUint16(20, 0, true);
+      });
+
+      return concatUint8Arrays([...localParts, ...centralParts, endHeader]);
+    }
+
+    function wordBreakLongTokens(value) {
+      return String(value ?? "")
+        .split(/(\s+)/)
+        .map(token => {
+          if (/^\s+$/.test(token) || token.length < 34) return token;
+          let output = token.replace(/([\/?&=#._-])/g, "$1\u200B");
+          if (output.length > 46 && !output.includes("\u200B")) {
+            output = output.replace(/(.{24})/g, "$1\u200B");
+          }
+          return output;
+        })
+        .join("");
+    }
+
+    function wordRunXml(text, {
+      bold = false,
+      italic = false,
+      size = 21,
+      color = "263845",
+      font = "Arial"
+    } = {}) {
+      const properties = [
+        `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/>`,
+        bold ? "<w:b/>" : "",
+        italic ? "<w:i/>" : "",
+        color ? `<w:color w:val="${color}"/>` : "",
+        `<w:sz w:val="${size}"/>`,
+        `<w:szCs w:val="${size}"/>`,
+        '<w:lang w:val="it-IT"/>'
+      ].join("");
+
+      return (
+        `<w:r><w:rPr>${properties}</w:rPr>` +
+        `<w:t xml:space="preserve">${xmlEscape(wordBreakLongTokens(text))}</w:t></w:r>`
+      );
+    }
+
+    function wordParagraphXml(runs, {
+      style = "",
+      before = 0,
+      after = 100,
+      left = 0,
+      right = 0,
+      hanging = 0,
+      keepNext = false,
+      keepLines = false,
+      shading = "",
+      borderLeft = "",
+      borderBottom = "",
+      align = "",
+      line = 276,
+      pageBreakBefore = false
+    } = {}) {
+      const styleXml = style ? `<w:pStyle w:val="${style}"/>` : "";
+      const keepNextXml = keepNext ? "<w:keepNext/>" : "";
+      const keepLinesXml = keepLines ? "<w:keepLines/>" : "";
+      const pageBreakXml = pageBreakBefore ? "<w:pageBreakBefore/>" : "";
+      const indentXml = (left || right || hanging)
+        ? `<w:ind w:left="${left}" w:right="${right}"${hanging ? ` w:hanging="${hanging}"` : ""}/>`
+        : "";
+      const shadingXml = shading ? `<w:shd w:val="clear" w:color="auto" w:fill="${shading}"/>` : "";
+      const alignmentXml = align ? `<w:jc w:val="${align}"/>` : "";
+      const borders = [];
+      if (borderLeft) {
+        borders.push(`<w:left w:val="single" w:sz="18" w:space="7" w:color="${borderLeft}"/>`);
+      }
+      if (borderBottom) {
+        borders.push(`<w:bottom w:val="single" w:sz="6" w:space="4" w:color="${borderBottom}"/>`);
+      }
+      const bordersXml = borders.length ? `<w:pBdr>${borders.join("")}</w:pBdr>` : "";
+
+      return (
+        `<w:p><w:pPr>${styleXml}${keepNextXml}${keepLinesXml}${pageBreakXml}` +
+        `<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="auto"/>` +
+        `${indentXml}${shadingXml}${bordersXml}${alignmentXml}` +
+        `</w:pPr>${runs.join("")}</w:p>`
+      );
+    }
+
+    function createDocumentXml(blocks) {
+      const paragraphs = [];
+
+      paragraphs.push(wordParagraphXml(
+        [wordRunXml("ATLANTE CIA DELLE NAZIONI", {
+          bold: true, size: 17, color: "DDEAF1"
+        })],
+        {
+          after: 0, left: 180, right: 180,
+          shading: "173B57", keepNext: true, line: 240
+        }
+      ));
+
+      paragraphs.push(wordParagraphXml(
+        [wordRunXml(state.country?.it || "Dati CIA", {
+          bold: true, size: 42, color: "FFFFFF"
+        })],
+        {
+          after: 20, left: 180, right: 180,
+          shading: "173B57", keepNext: true, line: 300
+        }
+      ));
+
+      paragraphs.push(wordParagraphXml(
+        [wordRunXml(TAB_LABELS[state.tab] || "Dati CIA", {
+          bold: true, size: 25, color: "DDEAF1"
+        })],
+        {
+          after: 190, left: 180, right: 180,
+          shading: "173B57", keepNext: true, line: 270,
+          borderBottom: "E0B84E"
+        }
+      ));
+
+      paragraphs.push(wordParagraphXml(
+        [
+          wordRunXml("Fonte: ", { bold: true, size: 17, color: "173B57" }),
+          wordRunXml(els.sourceNote.textContent, { size: 17, color: "385463" })
+        ],
+        {
+          after: 35, left: 140, right: 140,
+          shading: "EEF3F6", borderLeft: "2B6F95", keepLines: true
+        }
+      ));
+
+      paragraphs.push(wordParagraphXml(
+        [wordRunXml(els.sourceLink.href, {
+          italic: true, size: 15, color: "536875"
+        })],
+        {
+          after: 220, left: 140, right: 140,
+          shading: "EEF3F6", borderLeft: "2B6F95"
+        }
+      ));
+
+      for (const block of blocks) {
+        if (block.type === "heading") {
+          const level = Math.min(3, Math.max(1, block.level || 1));
+          const options = level === 1
+            ? {
+                style: "Heading1", before: 230, after: 95,
+                left: 120, right: 80, shading: "E4EEF4",
+                borderLeft: "1E5B7A", borderBottom: "B9CEDA",
+                keepNext: true, keepLines: true
+              }
+            : level === 2
+              ? {
+                  style: "Heading2", before: 170, after: 75,
+                  left: 80, borderBottom: "B9CEDA",
+                  keepNext: true, keepLines: true
+                }
+              : {
+                  style: "Heading3", before: 130, after: 60,
+                  left: 40, keepNext: true, keepLines: true
+                };
+
+          paragraphs.push(wordParagraphXml(
+            [wordRunXml(block.text, {
+              bold: true,
+              size: level === 1 ? 29 : level === 2 ? 25 : 22,
+              color: level === 1 ? "173B57" : "2B6F95"
+            })],
+            options
+          ));
+        } else if (block.type === "keyvalue") {
+          const runs = [];
+          if (block.key) {
+            runs.push(wordRunXml(block.key + ": ", {
+              bold: true, size: 20, color: "1E5B7A"
+            }));
+          }
+          runs.push(wordRunXml(block.value || "", {
+            size: 20, color: "263845"
+          }));
+          paragraphs.push(wordParagraphXml(runs, {
+            after: 85, left: 120, right: 90,
+            shading: "F6F8FA", borderLeft: "8FB4C7",
+            line: 274
+          }));
+        } else if (block.type === "bullet") {
+          paragraphs.push(wordParagraphXml(
+            [wordRunXml("•  " + block.text, { size: 20, color: "263845" })],
+            { left: 420, right: 80, hanging: 240, after: 65, line: 270 }
+          ));
+        } else if (block.type === "table-row") {
+          paragraphs.push(wordParagraphXml(
+            [wordRunXml(block.text, { size: 18, color: "344B59" })],
+            {
+              left: 100, right: 80, after: 45,
+              shading: "EEF3F6", borderBottom: "D6E0E6", line: 252
+            }
+          ));
+        } else if (block.type === "note") {
+          paragraphs.push(wordParagraphXml(
+            [wordRunXml(block.text, {
+              italic: true, size: 18, color: "5B4A1C"
+            })],
+            {
+              left: 140, right: 100, before: 55, after: 120,
+              shading: "FFF8E3", borderLeft: "C79724", line: 260
+            }
+          ));
+        } else {
+          paragraphs.push(wordParagraphXml(
+            [wordRunXml(block.text, { size: 20, color: "263845" })],
+            { after: 90, line: 276 }
+          ));
+        }
+      }
+
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <w:body>
+    ${paragraphs.join("\n")}
+    <w:sectPr>
+      <w:headerReference w:type="default" r:id="rId2"/>
+      <w:footerReference w:type="default" r:id="rId3"/>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="965" w:right="965" w:bottom="965" w:left="965"
+               w:header="454" w:footer="454" w:gutter="0"/>
+      <w:cols w:space="708"/>
+      <w:docGrid w:linePitch="360"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+    }
+
+    function createDocxBlob(blocks) {
+      const now = new Date().toISOString();
+      const title = `${state.country?.it || "Dati CIA"} - ${TAB_LABELS[state.tab] || "Dati CIA"}`;
+
+      const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+  <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>
+  <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
+  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
+  <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
+  <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>
+</Types>`;
+
+      const packageRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1"
+    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+    Target="word/document.xml"/>
+  <Relationship Id="rId2"
+    Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
+    Target="docProps/core.xml"/>
+  <Relationship Id="rId3"
+    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"
+    Target="docProps/app.xml"/>
+</Relationships>`;
+
+      const documentRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1"
+    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+    Target="styles.xml"/>
+  <Relationship Id="rId2"
+    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
+    Target="header1.xml"/>
+  <Relationship Id="rId3"
+    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"
+    Target="footer1.xml"/>
+  <Relationship Id="rId4"
+    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings"
+    Target="settings.xml"/>
+</Relationships>`;
+
+      const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault><w:rPr>
+      <w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>
+      <w:color w:val="263845"/>
+      <w:sz w:val="20"/><w:szCs w:val="20"/>
+      <w:lang w:val="it-IT"/>
+    </w:rPr></w:rPrDefault>
+    <w:pPrDefault><w:pPr>
+      <w:spacing w:after="90" w:line="276" w:lineRule="auto"/>
+      <w:widowControl/>
+    </w:pPr></w:pPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normale"/><w:qFormat/>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="Titolo 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>
+    <w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="0"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="173B57"/><w:sz w:val="29"/><w:szCs w:val="29"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="Titolo 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>
+    <w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="1"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="2B6F95"/><w:sz w:val="25"/><w:szCs w:val="25"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading3">
+    <w:name w:val="Titolo 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>
+    <w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="2"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="2B6F95"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
+  </w:style>
+</w:styles>`;
+
+      const header = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:p><w:pPr>
+    <w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="9AB7C6"/></w:pBdr>
+    <w:spacing w:after="70"/>
+  </w:pPr>
+    ${wordRunXml(`${state.country?.it || "Dati CIA"} - ${TAB_LABELS[state.tab] || "Dati CIA"}`, {
+      bold: true, size: 16, color: "173B57"
+    })}
+  </w:p>
+</w:hdr>`;
+
+      const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:p><w:pPr>
+    <w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="CDD9DF"/></w:pBdr>
+    <w:jc w:val="right"/><w:spacing w:before="60"/>
+  </w:pPr>
+    ${wordRunXml("Atlante CIA delle Nazioni  |  Pagina ", { size: 15, color: "637884" })}
+    <w:fldSimple w:instr="PAGE">
+      ${wordRunXml("1", { size: 15, color: "637884" })}
+    </w:fldSimple>
+  </w:p>
+</w:ftr>`;
+
+      const settings = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:zoom w:percent="100"/>
+  <w:defaultTabStop w:val="720"/>
+  <w:characterSpacingControl w:val="doNotCompress"/>
+  <w:compat/>
+  <w:themeFontLang w:val="it-IT"/>
+</w:settings>`;
+
+      const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties
+ xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+ xmlns:dc="http://purl.org/dc/elements/1.1/"
+ xmlns:dcterms="http://purl.org/dc/terms/"
+ xmlns:dcmitype="http://purl.org/dc/dcmitype/"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <dc:title>${xmlEscape(title)}</dc:title>
+  <dc:creator>Atlante CIA delle Nazioni</dc:creator>
+  <cp:lastModifiedBy>Atlante CIA delle Nazioni</cp:lastModifiedBy>
+  <dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created>
+  <dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified>
+</cp:coreProperties>`;
+
+      const app = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
+ xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">
+  <Application>Atlante CIA delle Nazioni</Application>
+  <DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><Company></Company>
+  <LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc>
+  <HyperlinksChanged>false</HyperlinksChanged><AppVersion>2.0</AppVersion>
+</Properties>`;
+
+      const zipBytes = createStoredZip([
+        { name: "[Content_Types].xml", data: contentTypes },
+        { name: "_rels/.rels", data: packageRels },
+        { name: "word/document.xml", data: createDocumentXml(blocks) },
+        { name: "word/styles.xml", data: styles },
+        { name: "word/settings.xml", data: settings },
+        { name: "word/header1.xml", data: header },
+        { name: "word/footer1.xml", data: footer },
+        { name: "word/_rels/document.xml.rels", data: documentRels },
+        { name: "docProps/core.xml", data: core },
+        { name: "docProps/app.xml", data: app }
+      ]);
+
+      return new Blob([zipBytes], {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      });
+    }
+
+    async function saveAsWord() {
+      if (!exportReady()) {
+        alert("Attendi che il contenuto sia stato caricato e tradotto.");
+        return;
+      }
+
+      setExportBusy(els.wordBtn, true, "📝 Salva Word", "Creazione Word…");
+      try {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        const blocks = collectExportBlocks();
+        const blob = createDocxBlob(blocks);
+        downloadBlob(blob, exportFileBase() + ".docx");
+      } catch (error) {
+        console.error(error);
+        alert("Non è stato possibile creare il documento Word. Riprova dopo aver ricaricato la pagina.");
+      } finally {
+        setExportBusy(els.wordBtn, false, "📝 Salva Word", "Creazione Word…");
+      }
+    }
+
+    els.input.addEventListener("input", showSuggestions);
+    els.input.addEventListener("keydown", event => {
+      if (event.key === "Enter") runSearch();
+      if (event.key === "Escape") els.suggestions.style.display = "none";
+    });
+    els.searchBtn.addEventListener("click", runSearch);
+    els.clearBtn.addEventListener("click", () => {
+      els.input.value = "";
+      els.input.focus();
+      els.suggestions.style.display = "none";
+    });
+    els.themeBtn.addEventListener("click", toggleTheme);
+    els.pdfBtn.addEventListener("click", saveAsPdf);
+    els.wordBtn.addEventListener("click", saveAsWord);
+
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.addEventListener("click", () => loadService(tab.dataset.tab));
+    });
+
+    document.addEventListener("click", event => {
+      if (!event.target.closest(".search-card")) {
+        els.suggestions.style.display = "none";
+      }
+    });
+
+    initTheme();
+    initMap();
+  })();
+  </script>
+</body>
+</html>
